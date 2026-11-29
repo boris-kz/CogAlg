@@ -74,7 +74,10 @@ def sum_vt(N_, fr=0, fm=0, wTT=wTT):  # c-weighted mean dTT,r of CN|CF list, + m
 
     C = sum(n.c for n in N_); R = 0; TT = np.zeros((2,8))
     for n in N_:
-        w = n.c/C; TT += (n.rTT if fr else n.dTT) * w; R += n.r * w
+        w = n.c/C
+        if fr: TT[0] += n.rT * w
+        else:  TT += n.dTT * w
+        R += n.r * w 
     if fm: return val_(TT,wTT[0]), TT,C,R  # m of the mean: TT[0] is linear in m now
     return TT,C,R
 
@@ -107,19 +110,18 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 - forward: selective extend cross-comp, clustering across tiles, re-order centroids by eigenvalues
 - feedback filter updates 
 '''
-def cross_comp(root, pL_, _r, dF=None, fall=1, fN=1, _j=0):  # recursion root, compared nodes are objects if fN else types
+def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, compared nodes are objects if fN else types
 
     L_,N_,G_,C_,Dt = [],[],[],[],[]
-    for pL in pL_:
-        dist, dy_dx, _N,N, lc,lr,pTT, m,V = pL if isinstance(pL,list) else (pL.span,pL.angl[0],*pL.nt,pL.c,pL.r,pL.dTT,pL.m,pL.V)  # der+
+    for dist, dy_dx, _N,N, lc,lr,pTT, m,V in pL_:
         if _N != N:  # CN in frame_H,spec, else CC?
             if fall or V * (lc*wN / (lr*cN)) > ave:  # proj val integral in dist
-                Link = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j); mT = Link.dTT[0]
-                Link.rTT = np.abs((pT:=pTT[0])-mT) / eps_(pT+mT)  # prediction error, min m only?
+                Link = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j); mT = Link.dTT[0]; Link.V=V
+                Link.rT = np.abs((pT:=pTT[0])-mT) / eps_(pT+mT)  # prediction error, min m only?
                 L_+=[Link]; N_+=[_N,N]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)
+                pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2); pL.V=V
                 L_+= [pL]; N.rim+= [pL]; _N.rim+= [pL]; N_+= pL.nt
     if L_:
         Lt = sum2F(L_,root=None if dF else root, nF='Lt'); tt,m,c,r = Lt.dTT, Lt.m, Lt.c, Lt.r
@@ -128,7 +130,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=1, fN=1, _j=0):  # recursion root, c
         if fN and (dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]):  # internal contrast links
             Dt = sum2F(dL_, root=root, nF='Dt'); Dt.r+= _r+1
             if gv_(-Dt.m * (Dt.c*wX /(Dt.r*cX)) * ((len(dL_)-1)*wL) - ave):  # der+
-                cross_comp(F2N(Dt), combinations(dL_,2), Dt.r,_j=_j)
+                cross_comp(F2N(Dt),  proj_L_(combinations(dL_,2), Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2,fH=0)  # Dt.Lt+=dLs
         for N in (N_:= list(set(N_))): mT___(N,_j); sum2F(N.rim, N, nF='Rt')  # N.Rt
         FV_(CoF.get(), tt,c,r)  # lev
@@ -141,11 +143,11 @@ def cross_comp(root, pL_, _r, dF=None, fall=1, fN=1, _j=0):  # recursion root, c
         if C_:
             Ct = sum2F(C_,root,nF='Ct', typ=(typ:=C_[0].typ))  # sub+ in param space: spectral?
             if typ==3 and gv_(Ct.m * (Ct.c*wX /(Ct.r*cX)) * ((len(C_)-1)*wL) - ave):  # if spatially isolated Cs
-                C_ = cross_comp(F2N(Ct), proj_L_(combinations(C_,2),root,_r,_j=_j), _r,fN=0,_j=_j)  #-> higher types, Ct.Ct
+                C_ = cross_comp(F2N(Ct), proj_L_(combinations(C_,2),_r,_j), _r,fN=0,_j=_j)  #-> higher types, Ct.Ct
         if G_:
             Nt = sum2F(G_,root,nF='Nt')  # prior Nt -> Nt.H
             if gv_(Nt.m * (Nt.c*wX /(Nt.r*cX)) * ((len(G_)-1)*wL) - ave):  # object agg+:
-                G_ = cross_comp(root, proj_L_(combinations(G_,2), root,_r,_j=_j),_r,_j=_j) or G_  # Ct.N_-> Ct.H, C_-> Ct.N_
+                G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j),_r,_j=_j) or G_  # Ct.N_-> Ct.H, C_-> Ct.N_
     return G_ + C_ # composition flag
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0, nF='Nt'):  # _j: index in dH if spec
@@ -185,7 +187,7 @@ def comp_F(_F, F, nF, ir=0, rL=None, j=None):
         if (_N_:=_F.N_) and (N_:=F.N_):  # always true?
             tt = (rL.dTT*rL.c + ddTT*c) / (rL.c+c)  # vertical comb?
             if gv_(val_(tt,Xw_) * ((rL.c+c)*wX /(r*cX)) - ave):
-                cross_comp(rL, proj_L_(list(product(_N_,N_)),2,r,_j=j), r, dF,_j=j)  # tL-> dF.N_
+                cross_comp(rL, proj_L_(list(product(_N_,N_)),r,j), r, dF,_j=j)  # tL-> dF.N_
             elif _F.H and F.H:  # short-cut, dF.H[-1]+[dLt]?
                 comp_H(_F,F, dF,j)  # rL: lev in L.H, no cross-fork N_, no L ext updates?
     if nF=='Dt' and gv_(m * (c*wF /(r*cF)) - ave):
@@ -210,8 +212,8 @@ def comp_H(_N, N, L,_j):
             if ddH:
                 tt, c, r = sum_vt(ddH)
                 dH += [CF(H=ddH, dTT=tt, m=val_(tt,Nw_), c=c, r=r, root=L)]  # lev.H: ders, lev.N_: dN_?
-    L.dTT, L.c,L.r = sum_vt([L]+L.H); L.m = val_(L.dTT,ttN)
     L.H += dH[::-1]  # revert to bottom-up
+    L.dTT, L.c,L.r = sum_vt([L]+L.H); L.m = val_(L.dTT,ttN)
 
 def base_comp(_N,N, j=0, fder=1):  # j: root depth, comp Et, kern, extT, dTT; rational M?
 
@@ -615,7 +617,7 @@ def proj_L_(pairs, r, _j=0):
             rdist = dist / ((_N.span+N.span) / 2)
             Dec = decay ** rdist  # retention at dist
             dec = (1-Dec)/ -np.log(Dec) if Dec!=1 else 1  # integral mean retention over the gap
-            TT0 = _N.dTT + N.dTT + _N.Rt.dTT + N.Rt.dTT  # zero-gap _N x N induction: int + ext
+            TT0 = comp_dT(_N.dTT[1],N.dTT[1], min(_N.c,N.c),_j+1, fder=0) if N.nt else  _N.dTT + N.dTT + _N.Rt.dTT + N.Rt.dTT  # zero-gap _N x N induction: int + ext
             mT = TT0[0] * dec  # base proj m, mean over the gap
             V = rdist * (val_([mT],Nw_) - ave)  # base proj value summed over gap
             if V > 0:  # in range
@@ -808,8 +810,9 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
             for _T, y,x in __T_:  # last wave
                 if gv_(val_(_T.dTT,_T.wTT[0]*Frmw_) * ((_T.c+wFrm)/(_T.r+cFrm)) - ave):
                     T_ += [_T]; dy,dx = _T.box[2:] -_T.box[:2]
-                    pTT, pc = proj_N(_T, np.hypot(dy,dx), np.array([dy,dx]), elev,_T.c)  # no proj r?
-                    if gv_(val_(pTT,_T.wTT[0]*Frmw_) * ((pc+wFrm)/(_T.r+elev+cFrm)) - ave):  # +ve, no uncertainty projection yet
+                    pTT, pv = proj_N(_T, np.hypot(dy,dx), np.array([dy,dx]), elev,_T.c)  # no proj r?
+                    # use pv or combine both?
+                    if gv_(val_(pTT,_T.wTT[0]*Frmw_)+pv * ((_T.c+wFrm)/(_T.r+elev+cFrm)) - ave):  # +ve, no uncertainty projection yet
                         proj_focus(PV__,frame==None,y,x,_T,elev)  # -> projected value map
                         for _y,_x in ((y-1,x), (y+1,x), (y,x-1), (y,x+1)):  # fill 4 adjacent cells
                             if not (0<=_y<Ly and 0<=_x<Lx) or frame[_y,_x] is not None: continue  # outside frame or checked
@@ -833,7 +836,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
             Fr = sum2G((N_,[],[]),ttFrm)  # replacing tile_? angl and l_, for the next loop's T (T=Fr)
             Fr.Nt.H += [sum2F(tile_)]  # minimally processed level
             if gv_(m * c * wX - ave * (r+1+cX)):
-                if cross_comp(Fr, proj_L_(combinations(N_,2),Fr, r),r) and elev and ffb:  # ffb=1 in main, no ffeedback in side tiles
+                if cross_comp(Fr, proj_L_(combinations(N_,2), r),r) and elev and ffb:  # ffb=1 in main, no ffeedback in side tiles
                     Fr,aTT,oTT,aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH
                     elev += 1; T=Fr  # next-extension seed
                 else: break
