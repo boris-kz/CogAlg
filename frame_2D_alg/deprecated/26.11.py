@@ -461,3 +461,29 @@ def trans_cluster(G):
                                         add2F(rt0,rt1, merge=1,fH=0)  # recompute Nt attrs / G
                     else: break  # !top lev
 
+def proj_L_(pairs, root, r, fall=1, _j=0, max_dist=20):
+
+    def proj_V(_N, N, dist, dy_dx, dec, r):  # _N x N induction
+        Dec = dec or decay ** ((dist / ((_N.span + N.span) / 2)))
+        iTT = (_N.dTT + N.dTT) * Dec
+        eTT = (_N.Rt.dTT + N.Rt.dTT) * Dec
+        C = min(_N.c,N.c); R = (_N.r+N.r)/2
+        if val_((eTT + iTT), Prjw_) * (C / (cPrj + r + R)) * wPrj > ave:  # not oF, spec / link:
+            eTT += proj_N(N, dist, dy_dx, r, N.c, dec, _j)[0]  # pTT/ L_,B_,rim, if pV >0
+            eTT += proj_N(_N,dist,-dy_dx, r,_N.c, dec, _j)[0]  # reverse direction
+        return iTT + eTT
+    pL_, olp_ = [], []  # no olp_?
+    for _N, N in pairs:  #-> all-to-all pre-links
+        if len(_N.H) != len(N.H): continue  # or comp x agg Lev?
+        if N is _N: olp_ += [N]  # overlap = unit match, no miss
+        elif not (set(N.rim) & set(_N.rim)):  # not nrng-1 link
+            dy_dx = _N.yx - N.yx; dist = np.hypot(*dy_dx)  # rim angl is not canonic
+            if dist < max_dist:  # replace with V?
+                rdist = dist / ((_N.span + N.span) / 2)  # move the below in proj_V?
+                pTT = proj_V(_N, N, dist, dy_dx, decay** (dist/ ((_N.span+N.span)/2)) if root==2 else root.m, r)  # per rim
+                ret = decay ** rdist  # retention at dist
+                mean_ret = (1 - ret) / -np.log(ret) if ret != 1 else 1  # mean retention over the gap
+                m = val_(pTT,Nw_); lc = min(_N.c,N.c); lr = r + (N.r+_N.r)/2  # +|-match certainty
+                V = rdist * (m / ret * mean_ret - ave)  # additive proj m summed over the gap
+                pL_ += [[dist, dy_dx, _N, N, lc, lr, pTT, m, V]]
+    return pL_
