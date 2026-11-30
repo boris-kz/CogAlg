@@ -5,7 +5,7 @@ from copy import copy, deepcopy
 import ast; from itertools import combinations
 eps = 1e-7
 def eps_(a): return np.where(a==0, eps, a)
-ave = decay = .3
+ave = vM = decay = .3  # same decay for I, M,m?
 avd = 20  # mean sum( abs(dTT[1]) * wTT[1]), the borrower
 wM,wD,wi, wI,wG,wa, wL,wS,wA = 10, 10, 20, 5, 20, 20, 2, 1, 1  # dTT weights = reversed relative ave, update from wTT_ after feedback
 wT = np.array([wM,wi, wI,wG,wa, wL,wS,wA])
@@ -73,8 +73,9 @@ class CN(CF):  # full node|graph for xcomp, adding fork set, kern+positionals fo
         n.rim  = kw.get('rim',[])  # comp PPs and Ls
         n.yx   = kw.get('yx', np.zeros(2))  # mean nodet? comp box is not meaningful?
         n.nt   = kw.get('nt', [])  # links only: if nt
+        n.M    = kw.get('M', 0)  # projected match integral, links only? add rT?
         n.exe = kw.get('exe',0)  # exemplar, temporary
-        n.typ = kw.get('typ',2)  # full comp, =2 for Cs?
+        n.typ = kw.get('typ',2)  # full comp, 1/L, 3/C
         # ftree: list =z([[]])  # indices in all layers(forks, if no fback merge, G.fback_=[] # node fb buffer, n in fb[-1]
     def __bool__(n): return bool(n.c)
 
