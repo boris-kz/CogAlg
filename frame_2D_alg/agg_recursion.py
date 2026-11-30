@@ -60,6 +60,7 @@ Frmw_,Xw_,Trcw_,Nw_,Fw_,Ew_,cNw_,cCw_,cPw_,sGw_,Bacw_,Prjw_,Vctw_ = ttFrm[0],ttX
 p___,m___,gc__ = [],[],[]  # |par|, G.m-par: [der][clus][par], gc__: [der][clus]
 d___,cc__ = [],[]  # |dpar|: [der][comp][par], cc__: [der][comp]
 mass__,avad__,acov__,_span = [],[],[],0  # [der][par], acov__: evidence for mass__ over _span
+pM,pC = 0,0 
 
 def mT___(N, _j):  # per comparand: |params| per dLev vs its G.m without that param's column
     if not hasattr(N,'mt_'): return  # no Lt | Bt: no estimate
@@ -111,14 +112,15 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 - feedback filter updates 
 '''
 def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, compared nodes are objects if fN else types
-
+    global pM,pC
     L_,N_,G_,C_,Dt = [],[],[],[],[]
     for dist, dy_dx, _N,N, lc,lr, pTT,M in pL_:
         if _N != N:  # CN in frame_H, spec; else CC?
             N_ += [_N,N]
             if fall or M*vM * (lc*wN / (lr*cN)) > ave:  # M, vM: projected m integral and its rational deviation
                 Link = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j)
-                L_+= [Link]; Link.M=M; Link.rT = np.abs((pT:=pTT[0])- (mT:=Link.dTT[0])) /eps_(pT+mT)  # prediction error
+                L_+= [Link]; Link.M=M; Link.rT = np.abs((pT:=pTT[0])- (mT:=Link.dTT[0])) /eps_(abs(pT)+abs(mT))  # prediction error (denominator should be magnitude only, so abs both?)
+                pM += val_([Link.rT],Nw_) * lc; pC += lc
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)]); m=val_(pTT)
                 pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2, M=M)
@@ -150,7 +152,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
                 G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j),_r,_j=_j) or G_  # Ct.N_-> Ct.H, C_-> Ct.N_
     return G_ + C_ # composition flag
 
-def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0, V=0):  # _j: index in dH if spec
+def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0):  # _j: index in dH if spec
 
     L = CN(typ=1, nt=[_N,N], c=c,r=r,root=rL)
     if full:
@@ -213,7 +215,7 @@ def comp_H(_N, N, L,_j):
                 tt, c, r = sum_vt(ddH)
                 dH += [CF(H=ddH, dTT=tt, m=val_(tt,Nw_), c=c, r=r, root=L)]  # lev.H: ders, lev.N_: dN_?
     L.H += dH[::-1]  # revert to bottom-up
-    L.dTT, L.c,L.r = sum_vt([L]+L.H); L.m = val_(L.dTT,ttN)
+    L.dTT, L.c,L.r = sum_vt([L]+L.H); L.m = val_(L.dTT,Nw_)
 
 def base_comp(_N,N, j=0, fder=1):  # j: root depth, comp Et, kern, extT, dTT; rational M?
 
@@ -445,7 +447,7 @@ def sum2G(Ft, wTT, root=None, _r=0, _j=0):  # Ft2G, sub+: nested sub_Gs and sub_
     return G
 
 def Ft2G(Ft, wTT, root=None, _r=0, _j=0):  # F_ | (N_,L_,B_) -> CN: forks, vals, no sub+
-
+    global pM,pC
     G = CN(root=root,wTT=wTT)
     L_, pL_ = [],[]
     if isinstance(Ft,tuple): N_,_L_,B_ = Ft  # from trace_edge, vect_edge, frame_H
@@ -461,7 +463,11 @@ def Ft2G(Ft, wTT, root=None, _r=0, _j=0):  # F_ | (N_,L_,B_) -> CN: forks, vals,
         pm, pc, pr = sum_vt(pL_, fm=1, wTT=wTT)[0], sum([L.c for L in pL_]), np.mean([L.r for L in pL_])
         if pm * (wN*pc /(cN*pr)) > ave:
             for pL in pL_:
-                L_ += [comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j)]
+                L = comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j)
+                # pL.dTT is pTT
+                L.M = pL.M; L.rT = abs((pT:=pL.dTT[0])-(mT:=L.dTT[0])) / eps_(abs(pT)+abs(mT))
+                pM += val_([L.rT],Nw_) * pL.c; pC += pL.c
+                L_ += [L]
                 for N in pL.nt: N.rim.remove(pL)
     for N in N_:
         if N.rim: N.Rt = sum2F(N.rim,root=N,nF='Rt')
@@ -575,6 +581,8 @@ def Copy_(N, root=None, r=1, cls=None, init=0, typ=None, froot=0):
                 if f in ('Nt','Lt','Bt','Dt','Ct'): getattr(C,f).H = [Copy_(lev, root=C) if lev else [] for lev in getattr(N,f).H]
             C.angl=deepcopy(N.angl); C.yx=copy(N.yx); C.box=copy(N.box); C.mang=N.mang; C.exe=N.exe; C.root_=list(N.root_)
     if hasattr(N,'mt_'): C.mt_ = np.array(N.mt_, copy=True)
+    if hasattr(N,'M'): C.M = N.M
+    if hasattr(N,'rT'): C.rT = copy(N.rT)
     if froot:
         for n in C.N_+C.L_: n.root = C  # reassign for feedback, or root_+= if multiple roots?
     return C
@@ -632,7 +640,7 @@ def proj_L_(pairs, r, _j=0):
 
 def proj_N(N, dist, A,_r,_c, dec=1, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
 
-    def proj_TT(L, cos_d, dist, r, pTT, MT, wTT, dec=0):  # accumulate L|N' pTT with iTT|eTT internally
+    def proj_TT(L, cos_d, dist, r, pTT, wTT, dec=0):  # accumulate L|N' pTT with iTT|eTT internally
 
         m_,d_ = L.dTT; ad_ = np.abs(d_); rdist = dist / L.span
         tDec = decay ** (rdist*dec)  # terminal decay
@@ -645,7 +653,7 @@ def proj_N(N, dist, A,_r,_c, dec=1, j=0):  # arg rc += N.rc+Nw, recursively spec
         cert = abs(val_(TT) * (L.c+wPrj)/(r+cPrj) - ave)  # or rTT: cert should be a ratio?
         if cert > ave * (r+cPrj):  # certainty margin
             pTT+= TT
-            MT += m_ * (decay * aDec - ddec_/2)  # proj m integrated over the gap
+            # MT += m_ * (decay * aDec - ddec_/2)  # proj m integrated over the gap
     cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment, mean=0
     wTT = CoF.get().wTT*ttPrj
     iTT, eTT = np.zeros((2,8)),np.zeros((2,8)); c = 0
@@ -720,15 +728,16 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
             _N = _N_.pop(0)
             for L in _N.rim:
                 if L in L_:
-                    n = L.nt[0] if L.nt[1] is _N else L.nt[1]
-                    if n in N_:
-                        if n.root is Gt: continue
-                        l_+=[L]  # default link
-                        if n in fin_:  # merge n root
-                            _root = n.root; n_+=_root[0];l_+=_root[3]; b_+=_root[6]; _root[-1]=1
-                            for _n in _root[0]: _n.root = Gt
-                        else: _N_+=[n]; n_+=[n]; b_+=n.B_; fin_ += [n]  # add single n
-                        n.root = Gt
+                    if L.m>ave:  # pos L only?
+                        n = L.nt[0] if L.nt[1] is _N else L.nt[1]
+                        if n in N_:
+                            if n.root is Gt: continue
+                            l_+=[L]  # default link
+                            if n in fin_:  # merge n root
+                                _root = n.root; n_+=_root[0];l_+=_root[3]; b_+=_root[6]; _root[-1]=1
+                                for _n in _root[0]: _n.root = Gt
+                            else: _N_+=[n]; n_+=[n]; b_+=n.B_; fin_ += [n]  # add single n
+                            n.root = Gt
         ntt,nc,_ = sum_vt(n_, wTT=ttTrc)
         if l_: ltt,lc,_= sum_vt(l_, wTT=ttTrc); ltt*=lc/nc
         if b_: btt,bc,_= sum_vt(b_, wTT=ttTrc); btt*=bc/nc  # needs a review
@@ -804,8 +813,8 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
             for _T, y,x in __T_:  # last wave
                 if gv_(val_(_T.dTT,_T.wTT[0]*Frmw_) * (_T.c*wFrm / (_T.r*cFrm)) - ave):
                     T_ += [_T]; dy,dx = _T.box[2:] -_T.box[:2]
-                    pTT,pv = proj_N(_T, np.hypot(dy,dx), np.array([dy,dx]), elev,_T.c)
-                    if gv_(pv * (_T.c*wFrm / ((_T.r+elev)*cFrm)) - ave):  # +ve, no proj certainty
+                    pTT = proj_N(_T, np.hypot(dy,dx), np.array([dy,dx]), elev,_T.c)
+                    if gv_(val_(pTT,Frmw_) * (_T.c*wFrm / ((_T.r+elev)*cFrm)) - ave):  # +ve, no proj certainty
                         proj_focus(PV__,frame==None,y,x,_T,elev)  # -> projected value map
                         for _y,_x in ((y-1,x), (y+1,x), (y,x-1), (y,x+1)):  # fill 4 adjacent cells
                             if not (0<=_y<Ly and 0<=_x<Lx) or frame[_y,_x] is not None: continue  # outside frame or checked
@@ -840,7 +849,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
 
-    global ave,avd, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
+    global ave,avd,vM,pM,pC, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
     def Mass_(Dec):  # per dLev: avad from comps, mass from clusters
         for p__,m__,gc_,d__,cc_, mass_,avad_,acov_ in zip(p___,m___,gc__,d___,cc__, mass__,avad__,acov__):
             acov_ *= Dec  # past evidence, decayed by relative span
@@ -864,6 +873,7 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
         ave = val_(_TT)  # filters *= ave
         Dec = (decay ** (frame.span /_span)) if _span else 1  # or actual distance?
         Mass_(Dec); _span = _span+frame.span
+        if pC: vM = pM/pC; pM,pC = 0,0
         p___,m___,gc__,d___,cc__ = ([[[] for _ in mass__] for _ in range(5)])
         if oLev := dFilt(frame,'oH', wBac, cBac**2, oTT):
             oL= oLev; dTT += oL.dTT- oTT; oTT=oL.dTT; dc+=oL.c-_oc; dr+=oL.r-_or
