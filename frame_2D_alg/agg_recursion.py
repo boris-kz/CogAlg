@@ -59,8 +59,8 @@ Frmw_,Xw_,Trcw_,Nw_,Fw_,Ew_,cNw_,cCw_,cPw_,sGw_,Bacw_,Prjw_,Vctw_ = ttFrm[0],ttX
 # compute mass__:
 p___,m___,gc__ = [],[],[]  # |par|, G.m-par: [der][clus][par], gc__: [der][clus]
 d___,cc__ = [],[]  # |dpar|: [der][comp][par], cc__: [der][comp]
-mass__,avad__,acov__,_span = [],[],[],0  # [der][par], acov__: evidence for mass__ over _span
-pM,pC = 0,0 
+mass__,avad__,acov__ = [],[],[]  # [der][par], acov__: evidence for mass__ over _span
+_span, pM, pC = 0,0,0  # to update vM
 
 def mT___(N, _j):  # per comparand: |params| per dLev vs its G.m without that param's column
     if not hasattr(N,'mt_'): return  # no Lt | Bt: no estimate
@@ -119,8 +119,8 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
             N_ += [_N,N]
             if fall or M*vM * (lc*wN / (lr*cN)) > ave:  # M, vM: projected m integral and its rational deviation
                 Link = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j)
-                L_+= [Link]; Link.M=M; Link.rT = np.abs((pT:=pTT[0])- (mT:=Link.dTT[0])) /eps_(abs(pT)+abs(mT))  # prediction error (denominator should be magnitude only, so abs both?)
-                pM += val_([Link.rT],Nw_) * lc; pC += lc
+                L_+= [Link]; Link.M=M; Link.rT = np.abs((pT:=pTT[0])- (mT:=Link.dTT[0])) /eps_(pT+mT)  # prediction error
+                pM += val_([Link.rT],Nw_) * lc; pC += lc  # proj x dist?
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)]); m=val_(pTT)
                 pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2, M=M)
@@ -137,7 +137,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
         for N in (N_:= list(set(N_))): mT___(N,_j); sum2F(N.rim, N, nF='Rt')  # N.Rt
         FV_(CoF.get(), tt,c,r)  # lev
         if fN:
-            if gv_(m * (c*wcN /(r*ccN)) * ((len(L_)-1)*wL) - ave):  # CN-> hCN, CC, sum2G
+            if gv_(m* (c*wcN /(r*ccN)) * ((len(L_)-1)*wL) - ave):  # CN-> hCN, CC, sum2G
                 G_,C_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j)
         elif gv_(m * (c*wcC / (r*ccC)) * ((len(L_)-1)*wL) - ave):  # CC-> hCC
             E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in exemplar_(N_,r+1)]  # one-hop exemplar clusters
@@ -163,10 +163,16 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0):  # _j: index in 
         angl = [np.zeros(2) if A is None else A, np.sign(dTT[1] @ ttN[1])]
         L.yx=yx; L.box=box; L.span=span; L.angl=angl; L.kern=(_N.kern+N.kern)/2; L.dTT = dTT+ddTT  # for comp_F
     else:
-        L.dTT = ddTT = comp_dT(_N.dTT[1], N.dTT[1], c, _j+1)  # 1st der only, no M,D,ext,kern
+        L.dTT = ddTT = comp_dT(_N.dTT[1], N.dTT[1], c, _j + 1)  # 1st der only, no M,D,ext,kern
+        L.yx = np.add(_N.yx, N.yx) / 2  # links as endpoints need positions for deeper nesting
+        if A is not None and rL is not None and rL.nt and rL.angl:
+            # spec: nest L.angl in rL.angl
+            Ry,Rx = (rL.nt[0].yx - rL.nt[1].yx) * rL.angl[1]  # parent direction in image coords, any depth
+            Ay,Ax = A; R = np.hypot(Ry,Rx)
+            if R: L.angl = [np.array([Ay*Rx-Ax*Ry, Ax*Rx+Ay*Ry]) /R, np.sign(ddTT[1] @ ttN[1])]  # turn from parent, own polarity
     m = val_(ddTT,Nw_)  # (avad-ad)/(avad+ad) = (rd-1)/(rd+1), in -1:1
     if full: m += val_(dTT,Nw_)  # 2dO /aggO
-    if N.typ and gv_(m* (c*wF / (r*cF)) - ave):  # spec, never direct N.N_?
+    if N.typ and gv_(m* (c*wF / (r*cF)) - ave):  # spec
         for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
             if _Ft and Ft:  # dFt -> L.Ft
                 comp_F(_Ft,Ft, nF,r,L,_j)
@@ -464,8 +470,7 @@ def Ft2G(Ft, wTT, root=None, _r=0, _j=0):  # F_ | (N_,L_,B_) -> CN: forks, vals,
         if pm * (wN*pc /(cN*pr)) > ave:
             for pL in pL_:
                 L = comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j)
-                # pL.dTT is pTT
-                L.M = pL.M; L.rT = abs((pT:=pL.dTT[0])-(mT:=L.dTT[0])) / eps_(abs(pT)+abs(mT))
+                L.M = pL.M; L.rT = abs((pT:=pL.dTT[0])-(mT:=L.dTT[0])) / eps_(abs(pT)+abs(mT))  # pL.dTT is pTT
                 pM += val_([L.rT],Nw_) * pL.c; pC += pL.c
                 L_ += [L]
                 for N in pL.nt: N.rim.remove(pL)
@@ -653,7 +658,6 @@ def proj_N(N, dist, A,_r,_c, dec=1, j=0):  # arg rc += N.rc+Nw, recursively spec
         cert = abs(val_(TT) * (L.c+wPrj)/(r+cPrj) - ave)  # or rTT: cert should be a ratio?
         if cert > ave * (r+cPrj):  # certainty margin
             pTT+= TT
-            # MT += m_ * (decay * aDec - ddec_/2)  # proj m integrated over the gap
     cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment, mean=0
     wTT = CoF.get().wTT*ttPrj
     iTT, eTT = np.zeros((2,8)),np.zeros((2,8)); c = 0
@@ -849,7 +853,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
 
-    global ave,avd,vM,pM,pC, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
+    global ave,avd, vM,pM,pC, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
     def Mass_(Dec):  # per dLev: avad from comps, mass from clusters
         for p__,m__,gc_,d__,cc_, mass_,avad_,acov_ in zip(p___,m___,gc__,d___,cc__, mass__,avad__,acov__):
             acov_ *= Dec  # past evidence, decayed by relative span
@@ -873,7 +877,7 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
         ave = val_(_TT)  # filters *= ave
         Dec = (decay ** (frame.span /_span)) if _span else 1  # or actual distance?
         Mass_(Dec); _span = _span+frame.span
-        if pC: vM = pM/pC; pM,pC = 0,0
+        if pC: vM = pM/pC; pM, pC = 0,0
         p___,m___,gc__,d___,cc__ = ([[[] for _ in mass__] for _ in range(5)])
         if oLev := dFilt(frame,'oH', wBac, cBac**2, oTT):
             oL= oLev; dTT += oL.dTT- oTT; oTT=oL.dTT; dc+=oL.c-_oc; dr+=oL.r-_or
