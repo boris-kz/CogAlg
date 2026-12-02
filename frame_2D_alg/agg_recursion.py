@@ -50,7 +50,6 @@ prefix  _ denotes prior of two same-name vars, multiple _s for relative preceden
 postfix _ denotes array of same-name elements, multiple _s is nested array
 capital vars are summed small-case vars
 '''
-vM= ave  # decay rate for I and M?
 wM, wi, wI,wG,wa, wL,wS,wA = wT; Ly=Lx= 64  # fractal tile dims
 cFrm,cX,cTrc,cN,cF, cE,ccN,ccC,ccP,csG, cBac,cPrj, cVct = (  # function complexity
 wFrm,wX,wTrc,wN,wF, wE,wcN,wcC,wcP,wsG, wBac,wPrj, wVct ) = [F.fc for F in oF_]  # ave gain/call, init=cost
@@ -60,7 +59,7 @@ Frmw_,Xw_,Trcw_,Nw_,Fw_,Ew_,cNw_,cCw_,cPw_,sGw_,Bacw_,Prjw_,Vctw_ = ttFrm[0],ttX
 p___,m___,gc__ = [],[],[]  # |par|, G.m-par: [der][clus][par], gc__: [der][clus]
 d___,cc__ = [],[]  # |dpar|: [der][comp][par], cc__: [der][comp]
 mass__,avad__,acov__ = [],[],[]  # [der][par], acov__: evidence for mass__ over _span
-_span, pM, pC = 0,0,0  # to update vM
+_span, vM, rM_,C_ = 0,ave,[],[]  # to update vM: ave abs span_M deviation, to eval comp
 
 def mT___(N, _j):  # per comparand: |params| per dLev vs its G.m without that param's column
     if not hasattr(N,'mt_'): return  # no Lt | Bt: no estimate
@@ -112,18 +111,18 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 - feedback filter updates 
 '''
 def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, compared nodes are objects if fN else types
-    global pM,pC
+
     L_,N_,G_,C_,Dt = [],[],[],[],[]
-    for dist, dy_dx, _N,N, lc,lr, pTT,M in pL_:
+    for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
         if _N != N:  # CN in frame_H, spec; else CC?
-            N_ += [_N,N]
-            if fall or M*vM * (lc*wN / (lr*cN)) > ave:  # M, vM: projected m integral and its rational deviation
-                Link = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j)
-                L_+= [Link]; Link.M=M; Link.rT = np.abs((pT:=pTT[0])- (mT:=Link.dTT[0])) /eps_(pT+mT)  # prediction error
-                pM += val_([Link.rT],Nw_) * lc; pC += lc  # proj x dist?
+            N_ += [_N,N]; pm = val_(pTT)
+            if fall or pLM *vM * (lc*wN / (lr*cN)) > ave:  # M, vM: projected m integral and its rational deviation
+                L = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j, pmT=pTT[0])
+                dM = (L.m-pm) /2 * (rS:=dist/_span); L.M = pLM + dM  # rel to ave span
+                L_+= [L]; global rM_,C_; rM_+=[dM/pLM]; C_+=[lc*rS]
             elif not dF:  # += prelink
-                _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)]); m=val_(pTT)
-                pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2, M=M)
+                _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
+                pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=pm,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2, M=pLM)
                 L_+= [pL]; N.rim+= [pL]; _N.rim+= [pL]
     if L_:
         Lt = sum2F(L_,root=None if dF else root, nF='Lt'); tt,m,c,r = Lt.dTT, Lt.m, Lt.c, Lt.r
@@ -152,7 +151,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
                 G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j),_r,_j=_j) or G_  # Ct.N_-> Ct.H, C_-> Ct.N_
     return G_ + C_ # composition flag
 
-def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0):  # _j: index in dH if spec
+def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=None):  # _j: index in dH if spec
 
     L = CN(typ=1, nt=[_N,N], c=c,r=r,root=rL)
     if full:
@@ -166,10 +165,8 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0):  # _j: index in 
         L.dTT = ddTT = comp_dT(_N.dTT[1], N.dTT[1], c, _j + 1)  # 1st der only, no M,D,ext,kern
         L.yx = np.add(_N.yx, N.yx) / 2  # links as endpoints need positions for deeper nesting
         if A is not None and rL is not None and rL.nt and rL.angl:
-            # spec: nest L.angl in rL.angl
             Ry,Rx = (rL.nt[0].yx - rL.nt[1].yx) * rL.angl[1]  # parent direction in image coords, any depth
-            Ay,Ax = A; R = np.hypot(Ry,Rx)
-            if R: L.angl = [np.array([Ay*Rx-Ax*Ry, Ax*Rx+Ay*Ry]) /R, np.sign(ddTT[1] @ ttN[1])]  # turn from parent, own polarity
+            Ay,Ax = A; R= np.hypot(Ry,Rx); L.angl= [np.array([Ay*Rx-Ax*Ry, Ax*Rx+Ay*Ry]) /R, np.sign(ddTT[1] @ ttN[1])]  # turn from parent, own polarity
     m = val_(ddTT,Nw_)  # (avad-ad)/(avad+ad) = (rd-1)/(rd+1), in -1:1
     if full: m += val_(dTT,Nw_)  # 2dO /aggO
     if N.typ and gv_(m* (c*wF / (r*cF)) - ave):  # spec
@@ -182,6 +179,12 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0):  # _j: index in 
     L.dTT = ddTT; L.m = val_(ddTT,Nw_)
     if full:
         for n,_n in (_N,N),(N,_N): n.rim += [L]
+    ''' draft:
+    if pLM is not None:
+        rdist = span / ((_N.span+N.span)/2); pm = val_([pmT],Nw_)  # as in proj_L_, pmT at tDec
+        dM = (L.m-pm) /2 * rdist; L.M = pLM + dM  # gap mean of end deviation
+        sdM += dM*L.c; adM += abs(dM)*L.c; spM += rdist*pm*L.c  # signed, abs, gross proj
+    '''
     FV_(CoF.get(),L.dTT,L.c,L.r)
     return L
 
@@ -249,7 +252,7 @@ def comp_(_pars, pars, meA,deA, c=1, j=0, fder=1):  # m is min for massive core 
             mA, dA = comp_A(_p, p); m_+= [2*mA-1]; d_+= [dA]  # cos: 1 aligned, 0 orthogonal, -1 opposite
         else:
             d_ += [d := (_p - p)]
-            rm = (avad-abs(d)) / (avad+abs(d))  # massless m
+            rm = (avad) / (avad+abs(d))  # massless m
             if mass > 0:  # cov(mag,stability)
                 m = min(abs(_p),abs(p)); M = max(abs(_p),abs(p))
                 if (_p<0) != (p<0): m =- m  # gap in p vals
@@ -262,7 +265,7 @@ def comp_dT(_i_,i_, c, j, fder=1):  # scalars, j: dLev index, >1 in comp_H only
 
     add_fH(j+1); mass_,avad_ = mass__[j], avad__[j]  # der+ / comp_F, comp_H
     d_ = _i_ - i_; ad_ = np.abs(d_); _a_,a_ = np.abs(_i_), np.abs(i_)
-    rm_ = (avad_-ad_) / eps_(avad_+ad_)  # massless m
+    rm_ = avad_ / eps_(avad_+ad_)  # massless m
     m_ = np.minimum(_a_,a_); m_[(_i_<0) != (i_<0)] *= -1  # gap in p vals
     M_ = np.maximum(_a_,a_)
     w_ = mass_ * (mass_ >0)  # massive share: cov(mag,stability) if +ve
@@ -453,7 +456,7 @@ def sum2G(Ft, wTT, root=None, _r=0, _j=0):  # Ft2G, sub+: nested sub_Gs and sub_
     return G
 
 def Ft2G(Ft, wTT, root=None, _r=0, _j=0):  # F_ | (N_,L_,B_) -> CN: forks, vals, no sub+
-    global pM,pC
+
     G = CN(root=root,wTT=wTT)
     L_, pL_ = [],[]
     if isinstance(Ft,tuple): N_,_L_,B_ = Ft  # from trace_edge, vect_edge, frame_H
@@ -469,10 +472,7 @@ def Ft2G(Ft, wTT, root=None, _r=0, _j=0):  # F_ | (N_,L_,B_) -> CN: forks, vals,
         pm, pc, pr = sum_vt(pL_, fm=1, wTT=wTT)[0], sum([L.c for L in pL_]), np.mean([L.r for L in pL_])
         if pm * (wN*pc /(cN*pr)) > ave:
             for pL in pL_:
-                L = comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j)
-                L.M = pL.M; L.rT = abs((pT:=pL.dTT[0])-(mT:=L.dTT[0])) / eps_(abs(pT)+abs(mT))  # pL.dTT is pTT
-                pM += val_([L.rT],Nw_) * pL.c; pC += pL.c
-                L_ += [L]
+                L = comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j,pL.dTT[0]); L.M = pL.M; L_ += [L]
                 for N in pL.nt: N.rim.remove(pL)
     for N in N_:
         if N.rim: N.Rt = sum2F(N.rim,root=N,nF='Rt')
@@ -632,20 +632,20 @@ def proj_L_(pairs, r, _j=0):
             aDec = (1-tDec)/ -np.log(tDec) if tDec!=1 else 1  # mean integral x dist, * ave-> projectable?
             TT0 = np.mean([f.dTT for f in (_N,N,_N.Rt,N.Rt) if f.c], axis=0)  # zero-gap _NxN induction, int+ext
             mT = (abs(TT0[1])-avd if N.nt else TT0[0]) * aDec  # mean m_ proj x gap
-            M = rdist * (val_([mT],Nw_) - ave)  # base M proj x gap
-            if M > 0:  # in range
-                pTT = TT0 * aDec  # proj/dist
+            pM = rdist * (val_([mT],Nw_) - ave)  # base M proj x gap
+            if pM > 0:  # in range
+                pTT = TT0 * tDec  # proj/dist
                 lc = min(_N.c, N.c); lr = (_N.r+N.r)/2 + r
-                if M * (wPrj*lc / (cPrj*lr)) > ave:  # refine by link projections
+                if pM * (wPrj*lc / (cPrj*lr)) > ave:  # refine by link projections
                     for n, A in (N,dy_dx), (_N,-dy_dx):  # both directions
-                        tt = proj_N(n, dist, A,r,n.c, 1,_j)
-                        pTT+= tt; M+= val_(tt,Nw_)  # += proj M
-                pL_ += [[dist, dy_dx, _N,N, lc,lr, pTT, M]]
+                        tt, MT = proj_N(n, dist, A,r,n.c, 1,_j)
+                        pTT+= tt; pM+= rdist*val_([MT],Nw_)  # += proj M
+                pL_ += [[dist, dy_dx, _N,N, lc,lr, pTT, pM]]
     return pL_
 
 def proj_N(N, dist, A,_r,_c, dec=1, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
 
-    def proj_TT(L, cos_d, dist, r, pTT, wTT, dec=0):  # accumulate L|N' pTT with iTT|eTT internally
+    def proj_TT(L, cos_d, dist, r, pTT, MT, wTT, dec=0):  # accumulate L|N' pTT with iTT|eTT internally
 
         m_,d_ = L.dTT; ad_ = np.abs(d_); rdist = dist / L.span
         tDec = decay ** (rdist*dec)  # terminal decay
@@ -657,15 +657,15 @@ def proj_N(N, dist, A,_r,_c, dec=1, j=0):  # arg rc += N.rc+Nw, recursively spec
         TT = np.array([m_-dm_, d_+ np.where(d_<0,-dm_,dm_) * avad_])  # transfer lost match to signed difference, in param units
         cert = abs(val_(TT) * (L.c+wPrj)/(r+cPrj) - ave)  # or rTT: cert should be a ratio?
         if cert > ave * (r+cPrj):  # certainty margin
-            pTT+= TT
+            pTT+= TT; MT+= m_ * (decay * aDec - ddec_/2)  # gap mean
     cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment, mean=0
     wTT = CoF.get().wTT*ttPrj
-    iTT, eTT = np.zeros((2,8)),np.zeros((2,8)); c = 0
-    for L in N.L_+N.B_: proj_TT(L, cos_d, dist,L.r+_r, iTT,wTT,dec); c+=L.c
-    for L in N.rim:     proj_TT(L, cos_d, dist,L.r+_r, eTT,wTT,dec); c+=L.c
+    iTT, eTT, MT, c = np.zeros((2,8)),np.zeros((2,8)), np.zeros(8), 0
+    for L in N.L_+N.B_: proj_TT(L, cos_d, dist,L.r+_r, iTT,MT,wTT,dec); c+=L.c
+    for L in N.rim:     proj_TT(L, cos_d, dist,L.r+_r, eTT,MT,wTT,dec); c+=L.c
     pTT = (iTT + eTT) / (c or eps)  # proj int,ext Ls
     FV_(CoF.get(), pTT, c* decay** (1+ dist/N.span), _r)
-    return pTT
+    return pTT, MT/(c or eps)
 
 ''' frame expansion: cross_comp lower-tile N_,C_, forward results to next lev, project feedback to scan new lower windows
 add comp_prj_nt?
@@ -817,7 +817,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
             for _T, y,x in __T_:  # last wave
                 if gv_(val_(_T.dTT,_T.wTT[0]*Frmw_) * (_T.c*wFrm / (_T.r*cFrm)) - ave):
                     T_ += [_T]; dy,dx = _T.box[2:] -_T.box[:2]
-                    pTT = proj_N(_T, np.hypot(dy,dx), np.array([dy,dx]), elev,_T.c)
+                    pTT,_ = proj_N(_T, np.hypot(dy,dx), np.array([dy,dx]), elev,_T.c)
                     if gv_(val_(pTT,Frmw_) * (_T.c*wFrm / ((_T.r+elev)*cFrm)) - ave):  # +ve, no proj certainty
                         proj_focus(PV__,frame==None,y,x,_T,elev)  # -> projected value map
                         for _y,_x in ((y-1,x), (y+1,x), (y,x-1), (y,x+1)):  # fill 4 adjacent cells
@@ -853,7 +853,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
 
-    global ave,avd, vM,pM,pC, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
+    global ave,avd, vM, dM_,dC_, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
     def Mass_(Dec):  # per dLev: avad from comps, mass from clusters
         for p__,m__,gc_,d__,cc_, mass_,avad_,acov_ in zip(p___,m___,gc__,d___,cc__, mass__,avad__,acov__):
             acov_ *= Dec  # past evidence, decayed by relative span
@@ -877,7 +877,9 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
         ave = val_(_TT)  # filters *= ave
         Dec = (decay ** (frame.span /_span)) if _span else 1  # or actual distance?
         Mass_(Dec); _span = _span+frame.span
-        if pC: vM = pM/pC; pM, pC = 0,0
+        vM = np.mean( abs(rM) /C for rM,C in zip(rM_,C_))  # vM: abs ave span_M deviation per comp
+        dM_.clear(); dC_.clear()
+        # or if spM: vM = adM/spM; sdM=adM=spM=0  # abs deviation per gross proj M; sdM/spM: bias -> decay?
         p___,m___,gc__,d___,cc__ = ([[[] for _ in mass__] for _ in range(5)])
         if oLev := dFilt(frame,'oH', wBac, cBac**2, oTT):
             oL= oLev; dTT += oL.dTT- oTT; oTT=oL.dTT; dc+=oL.c-_oc; dr+=oL.r-_or
