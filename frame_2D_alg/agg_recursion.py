@@ -59,7 +59,7 @@ Frmw_,Xw_,Trcw_,Nw_,Fw_,Ew_,cNw_,cCw_,cPw_,sGw_,Bacw_,Prjw_,Vctw_ = ttFrm[0],ttX
 p___,m___,gc__ = [],[],[]  # |par|, G.m-par: [der][clus][par], gc__: [der][clus]
 d___,cc__ = [],[]  # |dpar|: [der][comp][par], cc__: [der][comp]
 mass__,avad__,acov__ = [],[],[]  # [der][par], acov__: evidence for mass__ over _span
-_span, vM, rM_,C_ = 0,ave,[],[]  # to update vM: ave abs span_M deviation, to eval comp
+_span, vM, sdM,adM,spM = 0,ave,0,0,0 # to update vM: abs dM per gross proj M, sdM: bias
 
 def mT___(N, _j):  # per comparand: |params| per dLev vs its G.m without that param's column
     if not hasattr(N,'mt_'): return  # no Lt | Bt: no estimate
@@ -115,11 +115,9 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
     L_,N_,G_,C_,Dt = [],[],[],[],[]
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
         if _N != N:  # CN in frame_H, spec; else CC?
-            N_ += [_N,N]; pm = val_(pTT)
-            if fall or pLM *vM * (lc*wN / (lr*cN)) > ave:  # M, vM: projected m integral and its rational deviation
-                L = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j, pmT=pTT[0])
-                dM = (L.m-pm) /2 * (rS:=dist/_span); L.M = pLM + dM  # rel to ave span
-                L_+= [L]; global rM_,C_; rM_+=[dM/pLM]; C_+=[lc*rS]
+            N_ += [_N,N]; pm = val_(pTT,Nw_); rdist = dist / (_N.span+N.span)/2
+            if fall or  rdist*pm*vM * (lc*wN / (lr*cN)) > ave:  # M, vM: projected m integral and its rational deviation
+                L = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j, pmT=pTT[0],pLM=pLM); L_+= [L]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
                 pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=pm,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2, M=pLM)
@@ -179,12 +177,11 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
     L.dTT = ddTT; L.m = val_(ddTT,Nw_)
     if full:
         for n,_n in (_N,N),(N,_N): n.rim += [L]
-    ''' draft:
     if pLM is not None:
         rdist = span / ((_N.span+N.span)/2); pm = val_([pmT],Nw_)  # as in proj_L_, pmT at tDec
-        dM = (L.m-pm) /2 * rdist; L.M = pLM + dM  # gap mean of end deviation
-        sdM += dM*L.c; adM += abs(dM)*L.c; spM += rdist*pm*L.c  # signed, abs, gross proj
-    '''
+        dM = (L.m-pm) /2 * rdist; L.M = pLM + dM  # gap mean of end deviation               
+        global sdM,adM,spM; sdM += dM*L.c; adM += abs(dM)*L.c; spM += rdist*pm*L.c  # signed, abs, gross proj
+
     FV_(CoF.get(),L.dTT,L.c,L.r)
     return L
 
@@ -470,9 +467,9 @@ def Ft2G(Ft, wTT, root=None, _r=0, _j=0):  # F_ | (N_,L_,B_) -> CN: forks, vals,
         else:         L_ += [L]
     if pL_:
         pm, pc, pr = sum_vt(pL_, fm=1, wTT=wTT)[0], sum([L.c for L in pL_]), np.mean([L.r for L in pL_])
-        if pm * (wN*pc /(cN*pr)) > ave:
+        if pm * (wN*pc /(cN*pr)) > ave:  # pLs discard here if their m < ave? Even they have high certainty earlier?
             for pL in pL_:
-                L = comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j,pL.dTT[0]); L.M = pL.M; L_ += [L]
+                L = comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j,pL.dTT[0],pL.M); L_ += [L]
                 for N in pL.nt: N.rim.remove(pL)
     for N in N_:
         if N.rim: N.Rt = sum2F(N.rim,root=N,nF='Rt')
@@ -853,7 +850,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
 
-    global ave,avd, vM, dM_,dC_, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
+    global ave,avd, vM, sdM,adM,spM, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
     def Mass_(Dec):  # per dLev: avad from comps, mass from clusters
         for p__,m__,gc_,d__,cc_, mass_,avad_,acov_ in zip(p___,m___,gc__,d___,cc__, mass__,avad__,acov__):
             acov_ *= Dec  # past evidence, decayed by relative span
@@ -877,9 +874,8 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
         ave = val_(_TT)  # filters *= ave
         Dec = (decay ** (frame.span /_span)) if _span else 1  # or actual distance?
         Mass_(Dec); _span = _span+frame.span
-        vM = np.mean( abs(rM) /C for rM,C in zip(rM_,C_))  # vM: abs ave span_M deviation per comp
-        dM_.clear(); dC_.clear()
         # or if spM: vM = adM/spM; sdM=adM=spM=0  # abs deviation per gross proj M; sdM/spM: bias -> decay?
+        if spM > 0: vM = adM/spM; sdM=adM=spM=0  # abs deviation per gross proj M; sdM/spM: bias -> decay?
         p___,m___,gc__,d___,cc__ = ([[[] for _ in mass__] for _ in range(5)])
         if oLev := dFilt(frame,'oH', wBac, cBac**2, oTT):
             oL= oLev; dTT += oL.dTT- oTT; oTT=oL.dTT; dc+=oL.c-_oc; dr+=oL.r-_or
