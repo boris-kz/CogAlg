@@ -493,7 +493,7 @@ def sum2F(N_, root=None, m_=None, nF=None, typ=3, m=None):  # c|c*m -weighted su
     w_ /= w_.sum()
     TT = np.tensordot(w_, [n.dTT for n in N_], 1); R = w_ @ [n.r for n in N_]
     F = (CN if (geo:= hasattr(N,'yx')) else CF)(dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ); F.N_ = list(N_)
-    if nF == 'Lt': F.M = sum(L.M for L in N_)
+    if nF == 'Lt': F.M = sum(L.M*vM if L.typ==-1 else L.M for L in N_)  # vM as decay for pL
     if geo:  # links and higher
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
         F.box = reduce(extend_box, [n.box for n in N_ if hasattr(n,'box')], np.array([np.inf,np.inf,-np.inf,-np.inf]))
@@ -636,7 +636,7 @@ def proj_L_(pairs, r, _j=0):
                     pTT*=lc; mT*=lc; C=lc  # base at pair mass
                     for n, A in (N,dy_dx), (_N,-dy_dx):  # both directions
                         tt,MT,c = proj_N(n, dist, A,r,n.c, 1,_j)
-                        pTT+= tt*c; mT+= MT*c; C+=c
+                        pTT+= tt*c; mT+= MT*c; C+=c  # apply _DM here to MT? But _DM is deviation 
                     pTT /= C; pM = val_([mT/C],Nw_)*lc * aDec * vM  # c-weighted mean of contributors, decay=vM?
                 pL_ += [[dist, dy_dx, _N,N, lc,lr, pTT, pM]]
     return pL_
@@ -879,7 +879,7 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
         Mass_(Dec); _span = _span+frame.span  # we only need decay in mass, so update decay here?
         if PM:  # draft:
             vM = PM / (PM+aDM)  # accuracy = 1 - pM_deviation
-            _DM = DM; aDM = PM = DM = 0
+            _DM = DM/(PM+aDM); aDM = PM = DM = 0  # convert sum to relaitve value?
         p___,m___,gc__,d___,cc__ = ([[[] for _ in mass__] for _ in range(5)])
         if oLev := dFilt(frame,'oH', wBac, cBac**2, oTT):
             oL= oLev; dTT += oL.dTT- oTT; oTT=oL.dTT; dc+=oL.c-_oc; dr+=oL.r-_or
