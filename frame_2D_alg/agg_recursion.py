@@ -116,7 +116,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
         if _N != N:  # CN in frame_H, spec; else CC?
             N_ += [_N,N]; pm = val_(pTT,Nw_)
-            if fall or pLM*vM * (wN /(lr*cN)) > ave:  # vM: projected m integral, ave rat deviation
+            if fall or pLM * (wN /(lr*cN)) > ave:  # vM: projected m integral, ave rat deviation
                 L = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx, span=dist, rL=root, _j=_j, pmT=pTT[0], pLM=pLM); L_+= [L]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
@@ -253,7 +253,7 @@ def comp_(_pars, pars, meA,deA, c=1, j=0, fder=1):  # m is min for massive core 
             if mass > 0:  # cov(mag,stability)
                 m = min(abs(_p),abs(p)); M = max(abs(_p),abs(p))
                 if (_p<0) != (p<0): m =- m  # gap in p vals
-                rm = (m/M) * mass + rm * (1-mass)
+                rm = (m/M) *mass + rm *(1-mass)
             m_ += [rm]
     if fder: global d___, cc__; d___[j] += [np.abs(d_+[deA])]; cc__[j] += [c]  # ini dH=[lev0], mA mass=0
     return np.array(m_+[meA]), np.array(d_+[deA])
@@ -493,7 +493,7 @@ def sum2F(N_, root=None, m_=None, nF=None, typ=3, m=None):  # c|c*m -weighted su
     w_ /= w_.sum()
     TT = np.tensordot(w_, [n.dTT for n in N_], 1); R = w_ @ [n.r for n in N_]
     F = (CN if (geo:= hasattr(N,'yx')) else CF)(dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ); F.N_ = list(N_)
-    if nF == 'Lt': F.M = sum(L.M*vM if L.typ==-1 else L.M for L in N_)  # vM as decay for pL
+    if nF == 'Lt': F.M = sum(L.M for L in N_)
     if geo:  # links and higher
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
         F.box = reduce(extend_box, [n.box for n in N_ if hasattr(n,'box')], np.array([np.inf,np.inf,-np.inf,-np.inf]))
@@ -617,30 +617,33 @@ def mdecay(L_):  # slope function
     ddist_ = np.diff([l.span for l in L_])
     return - (dm_/ eps_(ddist_)).mean()  # -dm/ddist
 
-def proj_L_(pairs, r, _j=0):
+def proj_L_(pairs, r, _j=0, root=None):
 
-    pL_, olp_ = [], []  # no olp_?
-    for _N, N in pairs:  #-> all-to-all pre-links
-        if len(_N.H) != len(N.H): continue  # or comp x agg Lev?
-        if N is _N: olp_ += [N]  # overlap = unit match, no miss
-        elif not (set(N.rim) & set(_N.rim)):  # not nrng-1 link
-            dy_dx = _N.yx - N.yx; dist = np.hypot(*dy_dx)  # rim angl is not canonic
-            tDec = decay ** (rdist := dist /((_N.span+N.span)/2))
-            aDec = (1-tDec)/ -np.log(tDec) if tDec!=1 else 1  # mean integral x dist, * ave-> projectable?
-            TT0 = np.mean([f.dTT for f in (_N,N,_N.Rt,N.Rt) if f.c], axis=0)  # zero-gap _NxN induction, int+ext
-            mT = (abs(TT0[1])-avd if N.nt else TT0[0]) * aDec  # mean m_ proj x gap
-            pM = (val_([mT],Nw_)-ave) * (lc:=min(_N.c,N.c)) * rdist  # base M proj x gap x mass
-            if pM > 0:  # in range
-                pTT = TT0 * tDec  # proj/dist
-                if pM * (wPrj / (cPrj* (lr:=(_N.r+N.r)/2 +r))) > ave:  # refine by link projections
-                    pTT*=lc; mT*=lc; C=lc  # base at pair mass
-                    for n, A in (N,dy_dx), (_N,-dy_dx):  # both directions
-                        tt,MT,c = proj_N(n, dist, A,r,n.c, 1,_j)
-                        pTT+= tt*c; mT+= MT*c; C+=c  # apply _DM here to MT? But _DM is deviation 
-                    pTT /= C; pM = val_([mT/C],Nw_)*lc * aDec * vM  # c-weighted mean of contributors, decay=vM?
-                pL_ += [[dist, dy_dx, _N,N, lc,lr, pTT, pM]]
+    S,DM,aDM = getattr(root,'Mfb_',{}).get(_j,(0,0,0))
+    bias,err = (DM/S,aDM/S) if S else (0,0)  # relative errors per span, fixed for this batch
+    pL_ = []
+    for _N,N in pairs:
+        if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim): continue
+        dy_dx = _N.yx - N.yx; dist = np.hypot(*dy_dx)
+        rdist = dist / ((_N.span+N.span)/2)
+        lc,lr = min(_N.c,N.c), (_N.r+N.r)/2
+        pTT = np.mean([f.dTT for f in (_N,N,_N.Rt,N.Rt) if f.c], axis=0)
+        if N.nt: pTT[0] = abs(pTT[1])-avd  # project contrast in der+
+        pM = (val_(pTT,Nw_)-ave) * lc * rdist
+        if pM <= 0: continue
+        if pM * (wPrj / (cPrj*lr+r)) > ave:
+            pTT *= lc; mT = pTT[0].copy(); C = lc  # endpoint and gap mean
+            for n,A in (N,dy_dx), (_N,-dy_dx):
+                tt,MT,c = proj_N(n,dist,A,r,n.c,0,_j)  # directional change only
+                pTT += tt*c; mT += MT*c; C += c
+            pTT /= C
+            pM = (val_([mT/C],Nw_)-ave) * lc * rdist
+            if pM <= 0: continue
+        vM = (1 + bias*rdist) / (1 + err*rdist)
+        pL_ += [[dist,dy_dx,_N,N,lc,lr,pTT,pM,pM*vM]]  # raw forecast, selection value
     return pL_
 
+# not updated:
 def proj_N(N, dist, A,_r,_c, dec=1, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
 
     def proj_TT(L, cos_d, dist, r, pTT, MT, wTT, dec=0):  # accumulate L|N' pTT with iTT|eTT internally
@@ -875,11 +878,12 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
     if aLev := dFilt(frame,'aH',wBac, cBac,_TT):  # update filters per Lev: lev_
         aL= aLev; dTT = aL.dTT-_TT; _TT=aL.dTT; dc= aL.c-_ac; dr= aL.r-_ar  # draft
         ave = val_(_TT)  # filters *= ave
+        # replace with vM:
         Dec = (decay ** (frame.span /_span)) if _span else 1  # or actual distance?
         Mass_(Dec); _span = _span+frame.span  # we only need decay in mass, so update decay here?
         if PM:  # draft:
-            vM = PM / (PM+aDM)  # accuracy = 1 - pM_deviation
-            _DM = DM/(PM+aDM); aDM = PM = DM = 0  # convert sum to relaitve value?
+            vM = (PM+_DM) / (PM+aDM)  # accuracy = 1 - biased pM_deviation
+            _DM = DM; aDM = PM = DM = 0
         p___,m___,gc__,d___,cc__ = ([[[] for _ in mass__] for _ in range(5)])
         if oLev := dFilt(frame,'oH', wBac, cBac**2, oTT):
             oL= oLev; dTT += oL.dTT- oTT; oTT=oL.dTT; dc+=oL.c-_oc; dr+=oL.r-_or
