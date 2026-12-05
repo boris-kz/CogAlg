@@ -960,3 +960,34 @@ if __name__ == "__main__":  # './images/toucan_small.jpg' './images/raccoon_eye.
     add_fH(2)  # filters for 2 dLevs for base_comp
     frame = frame_H(image=imread('./images/toucan.jpg'), iY=Y//2 -31, iX=X//2 -31, Y=Y, X=X, rV=1, ffb=1)
     # search frames ( tiles inside image, at this size it should be 4K, or 256K panorama, won't actually work on toucan
+
+def proj_L_(pairs, r, _j=0):
+
+        pL_, olp_ = [], []  # no olp_?
+        for _N, N in pairs:  # -> all-to-all pre-links
+            if len(_N.H) != len(N.H): continue  # or comp x agg Lev?
+            if N is _N:
+                olp_ += [N]  # overlap = unit match, no miss
+            elif not (set(N.rim) & set(_N.rim)):  # not nrng-1 link
+                dy_dx = _N.yx - N.yx;
+                dist = np.hypot(*dy_dx)  # rim angl is not canonic
+                tDec = decay ** (rdist := dist / ((_N.span + N.span) / 2))
+                aDec = (1 - tDec) / -np.log(tDec) if tDec != 1 else 1  # mean integral x dist, * ave-> projectable?
+                TT0 = np.mean([f.dTT for f in (_N, N, _N.Rt, N.Rt) if f.c], axis=0)  # zero-gap _NxN induction, int+ext
+                mT = (abs(TT0[1]) - avd if N.nt else TT0[0]) * aDec  # mean m_ proj x gap
+                pM = (val_([mT], Nw_) - ave) * (lc := min(_N.c, N.c)) * rdist  # base M proj x gap x mass
+                if pM > 0:  # in range
+                    pTT = TT0 * tDec  # proj/dist
+                    if pM * (wPrj / (cPrj * (lr := (_N.r + N.r) / 2 + r))) > ave:  # refine by link projections
+                        pTT *= lc;
+                        mT *= lc;
+                        C = lc  # base at pair mass
+                        for n, A in (N, dy_dx), (_N, -dy_dx):  # both directions
+                            tt, MT, c = proj_N(n, dist, A, r, n.c, 1, _j)
+                            pTT += tt * c;
+                            mT += MT * c;
+                            C += c
+                        pTT /= C;
+                        pM = val_([mT / C], Nw_) * lc * aDec * vM  # c-weighted mean of contributors, decay=vM?
+                    pL_ += [[dist, dy_dx, _N, N, lc, lr, pTT, pM]]
+        return pL_
