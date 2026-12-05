@@ -59,7 +59,7 @@ Frmw_,Xw_,Trcw_,Nw_,Fw_,Ew_,cNw_,cCw_,cPw_,sGw_,Bacw_,Prjw_,Vctw_ = ttFrm[0],ttX
 p___,m___,gc__ = [],[],[]  # |par|, G.m-par: [der][clus][par], gc__: [der][clus]
 d___,cc__ = [],[]  # |dpar|: [der][comp][par], cc__: [der][comp]
 mass__,avad__,acov__ = [],[],[]  # [der][par], acov__: evidence for mass__/_span
-_span, vM, aDM, _DM,DM,PM = 0,ave, 0,0,0,0   # vM is decay?
+_span, vM, aDM, DM,PM,S = 0,ave, 0,0,0,0   # vM is decay?
 
 def mT___(N, _j):  # per comparand: |params| per dLev vs its G.m without that param's column
     if not hasattr(N,'mt_'): return  # no Lt | Bt: no estimate
@@ -181,7 +181,7 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
         rdist = span / ((_N.span+N.span)/2)
         pm = val_([pmT],Nw_)  # terminal
         dm = L.m-pm; dM = dm/2 *rdist *c; L.M = pLM+dM
-        global PM,aDM,DM; DM+=dM; aDM+=abs(dM); PM+=pLM  # vM = PM/(PM+aDM)
+        global PM,aDM,DM,S; DM+=dM; aDM+=abs(dM); PM+=pLM; S+=pLM*rdist  # vM = PM/(PM+aDM)
     FV_(CoF.get(),L.dTT,L.c,L.r)
     return L
 
@@ -617,9 +617,8 @@ def mdecay(L_):  # slope function
     ddist_ = np.diff([l.span for l in L_])
     return - (dm_/ eps_(ddist_)).mean()  # -dm/ddist
 
-def proj_L_(pairs, r, _j=0, root=None):
+def proj_L_(pairs, r, _j=0):
 
-    S,DM,aDM = getattr(root,'Mfb_',{}).get(_j,(0,0,0))
     bias,err = (DM/S,aDM/S) if S else (0,0)  # relative errors per span, fixed for this batch
     pL_ = []
     for _N,N in pairs:
@@ -631,7 +630,7 @@ def proj_L_(pairs, r, _j=0, root=None):
         if N.nt: pTT[0] = abs(pTT[1])-avd  # project contrast in der+
         pM = (val_(pTT,Nw_)-ave) * lc * rdist
         if pM <= 0: continue
-        if pM * (wPrj / (cPrj*lr+r)) > ave:
+        if pM * (wPrj / (cPrj*(lr+r))) > ave:  # (lr + r) * c?
             pTT *= lc; mT = pTT[0].copy(); C = lc  # endpoint and gap mean
             for n,A in (N,dy_dx), (_N,-dy_dx):
                 tt,MT,c = proj_N(n,dist,A,r,n.c,0,_j)  # directional change only
@@ -644,28 +643,26 @@ def proj_L_(pairs, r, _j=0, root=None):
     return pL_
 
 # not updated:
-def proj_N(N, dist, A,_r,_c, dec=1, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
+def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
 
-    def proj_TT(L, cos_d, dist, r, pTT, MT, wTT, dec=0):  # accumulate L|N' pTT with iTT|eTT internally
+    def proj_TT(L, cos_d, dist, r, pTT, MT, wTT):  # accumulate L|N' pTT with iTT|eTT internally
 
         m_,d_ = L.dTT; ad_ = np.abs(d_); rdist = dist / L.span
-        tDec = rdist*dec  # terminal decay
-        aDec = (1-tDec)/ -np.log(tDec) if dec else 1  # ave integral decay
         avad_= avad__[j] + avad__[j+1]  # L.dTT[1] = d + dd: dLevs j and j+1
         rd_ = ad_ / eps_(avad_+ad_)  # net |d| vs regime mean |d|, in 0:1: avad_ in place of m_
-        ddec_ = rd_ * cos_d * rdist  # directional loss: 0 if no net d
-        dm_ = m_ * (1-tDec + ddec_)  # loss @ dist
+        ddec_ = rd_ * cos_d * rdist * (1-vM)  # directional loss: 0 if no net d
+        dm_ = m_ * (1 - ddec_)  # loss @ dist
         TT = np.array([m_-dm_, d_+ np.where(d_<0,-dm_,dm_) * avad_])  # transfer lost match to signed difference, in param units
         cert = abs(val_(TT) * (L.c+wPrj)/(r+cPrj) - ave)  # or rTT: cert should be a ratio?
         if cert > ave * (r+cPrj):  # certainty margin
-            pTT+= TT*L.c; MT += m_ * (aDec - ddec_/2) * L.c
+            pTT+= TT*L.c; MT +=  m_ *  ddec_ * L.c
             return L.c  # contributing mass
         return 0
     cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment, mean=0
     wTT = CoF.get().wTT*ttPrj
     iTT, eTT, MT, c = np.zeros((2,8)),np.zeros((2,8)), np.zeros(8), 0
-    for L in N.L_+N.B_: c+= proj_TT(L, cos_d, dist,L.r+_r, iTT,MT,wTT,dec)
-    for L in N.rim:     c+= proj_TT(L, cos_d, dist,L.r+_r, eTT,MT,wTT,dec)
+    for L in N.L_+N.B_: c+= proj_TT(L, cos_d, dist,L.r+_r, iTT,MT,wTT)
+    for L in N.rim:     c+= proj_TT(L, cos_d, dist,L.r+_r, eTT,MT,wTT)
     pTT = (iTT + eTT) / (c or eps)  # proj int,ext Ls
     FV_(CoF.get(),pTT, c * decay** (dist/N.span+1), _r)  # why c decay?
     return pTT, MT/(c or eps), c
@@ -856,7 +853,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
 
-    global ave,avd, decay, vM, aDM,_DM,DM,PM, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
+    global ave,avd, decay, vM, aDM,DM,PM,S, oF_,nF_,iF_, p___,m___,gc__, d___,cc__, acov__,_span
     def Mass_(Dec):  # per dLev: avad from comps, mass from clusters
         for p__,m__,gc_,d__,cc_, mass_,avad_,acov_ in zip(p___,m___,gc__,d___,cc__, mass__,avad__,acov__):
             acov_ *= Dec  # past evidence, decayed by relative span
@@ -882,8 +879,8 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
         Dec = (decay ** (frame.span /_span)) if _span else 1  # or actual distance?
         Mass_(Dec); _span = _span+frame.span  # we only need decay in mass, so update decay here?
         if PM:  # draft:
-            vM = (PM+_DM) / (PM+aDM)  # accuracy = 1 - biased pM_deviation
-            _DM = DM; aDM = PM = DM = 0
+            vM = (PM+DM) / (PM+aDM)  # accuracy = 1 - biased pM_deviation
+            aDM = PM = DM = S = 0
         p___,m___,gc__,d___,cc__ = ([[[] for _ in mass__] for _ in range(5)])
         if oLev := dFilt(frame,'oH', wBac, cBac**2, oTT):
             oL= oLev; dTT += oL.dTT- oTT; oTT=oL.dTT; dc+=oL.c-_oc; dr+=oL.r-_or
