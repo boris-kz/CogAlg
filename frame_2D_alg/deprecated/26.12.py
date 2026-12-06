@@ -991,3 +991,29 @@ def proj_L_(pairs, r, _j=0):
                         pM = val_([mT / C], Nw_) * lc * aDec * vM  # c-weighted mean of contributors, decay=vM?
                     pL_ += [[dist, dy_dx, _N, N, lc, lr, pTT, pM]]
         return pL_
+
+def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
+
+    def proj_TT(L, cos_d, dist, r, pTT, MT, wTT, dec=0):  # accumulate L|N' pTT with iTT|eTT internally
+
+        m_,d_ = L.dTT; ad_ = np.abs(d_); rdist = dist / L.span
+        tDec = rdist*dec  # terminal decay
+        aDec = (1-tDec)/ -np.log(tDec) if dec else 1  # ave integral decay
+        avad_= avad__[j] + avad__[j+1]  # L.dTT[1] = d + dd: dLevs j and j+1
+        rd_ = ad_ / eps_(avad_+ad_)  # net |d| vs regime mean |d|, in 0:1: avad_ in place of m_
+        ddec_ = rd_ * cos_d * rdist  # directional loss: 0 if no net d
+        dm_ = m_ * (1-tDec + ddec_)  # loss @ dist
+        TT = np.array([m_-dm_, d_+ np.where(d_<0,-dm_,dm_) * avad_])  # transfer lost match to signed difference, in param units
+        if (cert:= abs(val_(TT)-ave) * (L.c+wPrj)/(r+cPrj)) > ave:  # certainty margin, or rTT? vs projected M adjustment?
+            pTT += TT*L.c; MT += m_ * (aDec - ddec_/2) * L.c
+            return L.c  # contributing mass
+        return 0
+    cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment, mean=0
+    wTT = CoF.get().wTT*ttPrj
+    iTT, eTT, MT, c = np.zeros((2,8)),np.zeros((2,8)), np.zeros(8), 0
+    for L in N.L_+N.B_: c+= proj_TT(L, cos_d, dist,L.r+_r, iTT,MT,wTT)
+    for L in N.rim:     c+= proj_TT(L, cos_d, dist,L.r+_r, eTT,MT,wTT)
+    pTT = (iTT + eTT) / (c or eps)  # proj int,ext Ls
+    FV_(CoF.get(),pTT, c * rvM** (dist/N.span+1), _r)  # why c decay?
+    return pTT, MT/(c or eps), c
+
