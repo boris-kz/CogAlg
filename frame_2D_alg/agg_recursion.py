@@ -116,14 +116,14 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
         if _N != N:  # CN in frame_H, spec; else CC?
             N_ += [_N,N]; pm = val_(pTT,Nw_)
-            if fall or pLM * (wN /(lr*cN)) > ave:  # projected sum m*c x span
+            if fall or pLM * (wN /((_r+lr)*cN)) > ave:  # projected sum m*c x span
                 L = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0],pLM=pLM); L_+= [L]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
                 pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=pm,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2, M=pLM)
                 L_+= [pL]; N.rim+= [pL]; _N.rim+= [pL]
     if L_:
-        Lt = sum2F(L_,root=None if dF else root, nF='Lt'); tt,m,c,r = Lt.dTT, Lt.m, Lt.c, Lt.r
+        Lt = sum2F(L_,root=None if dF else root, nF='Lt'); tt,m,c,r = Lt.dTT, Lt.m, Lt.c, Lt.r; root.M = Lt.M
         if dF:  # comp_F: adds to dF vals, no agg+
             add2F(dF,Lt, merge=1); return
         if fN and (dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]):  # internal contrast links
@@ -323,11 +323,11 @@ def cluster_N(root, _N_, _r,_c,_j):  # flood-fill -> seeds with L_,B_ -> cluster
                 _N = L.nt[0] if L.nt[1] in fin_ else L.nt[1]; in_.add(L)
                 if _N not in fin_:
                     pm,nm = nt_vt(*L.nt)  # +,-m
-                    if pm > ave *_r:  # nt rim density
+                    if pm * (wcN / (ccN*_r)) > ave:  # nt rim density
                         span = np.sqrt(len(N_))  # approx span
                         if span > 3:  # refine by norm rim connectivity
                             iM = sum([L.m for L in _N.rim if (L.nt[0] if L.nt[1] is _N else L.nt[1]) in N_])
-                            if iM * rvM * (L.c/ (L.r+_r-1)) < ave: continue  # normalized N-to-N_ match, sum for sum2G?
+                            if iM * rvM * (L.c*wcN / (ccN*(L.r+_r-1))) < ave: continue  # normalized N-to-N_ match, sum for sum2G?
                         N_ += [_N]; fin_ += [_N]
                         _L_+= [l for l in _N.rim if l not in (in_|in__) and ((l.nt[0] in fin_) ^ (l.nt[1] in fin_))]  # new frontier links, +|-?
             __L_ = list(set(_L_))
@@ -380,7 +380,7 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
                 tt = base_comp(_C, n,_j, fder=0)[0]
                 m = val_(tt,cCw_); c += n.c
                 _m = next(((rt[1]) for rt in n._root_ if rt[0] is _C), 0)  # prior membership
-                if m * n.c > ave * n.r:  # += new nodes
+                if m * (n.c*wcC / (ccC*n.r)) > ave:  # += new nodes
                     up += abs(_m - m); n_+=[n]; m_ += [m]; T += n.c; M += m * n.c; R += n.r * n.c
                 else: up += _m  # exclusion
             if n_:
@@ -408,7 +408,7 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
             for N, m in zip(C.N_, C.m_):
                 if N.m > m: C.r += 1/len(C.N_)  # xr: cross-fork redundancy
                 else: N.r += 1/len(oC_)
-        if oC_ := [C for C in oC_ if C.m > ave * C.r]:  # -> xcomp med_N_ or G_
+        if oC_ := [C for C in oC_ if C.m * (wcC / (ccC*C.r)) > ave]:  # -> xcomp med_N_ or G_
             for n in N_: n.root_ = [rt for rt in n.root_ if rt[0] in oC_]
             FV_(CoF.get(), *sum_vt(oC_))
             return oC_
@@ -416,7 +416,7 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
 def cluster_P(_C_,root,_j):  # matrix mean shift: parallel centroid refine to pooled nodes, new _C_ per loop
 
     iC_ = _C_; _m__ = 0; N_ = list({N for C in _C_ for N in C.N_})  # pool: all Ns in all Cs
-    av_ = np.array([ave* (N.r/N.c) for N in N_])  # filters per N
+    av_ = np.array([ave* (N.r/N.c) for N in N_])  # filters per N  (weight/ cost here too?)
     while True:
         m__ = np.array([[val_(base_comp(C,N,_j,fder=0)[0],cPw_) for C in _C_] for N in N_])  # NxC
         rdn__ = (-m__).argsort(1).argsort(1)  # N redundancy in C = C rank in N
@@ -467,7 +467,7 @@ def Ft2G(Ft, wTT, root=None, _r=0, _j=0):  # F_ | (N_,L_,B_) -> CN: forks, vals,
         else:         L_ += [L]
     if pL_:
         pm,pc,pr = sum_vt(pL_, fm=1, wTT=wTT)[0], sum([L.c for L in pL_]), np.mean([L.r for L in pL_])
-        if pm * (wN*pc / (cN*pr)) > ave:
+        if pm * (wN*pc / (cN*(_r+pr))) > ave:
             for pL in pL_:
                 L = comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j,pL.dTT[0],pL.M); L_ += [L]
                 for N in pL.nt: N.rim.remove(pL)
@@ -532,11 +532,13 @@ def add2F(F,f, merge=0, fH=1):  # unpack for batching in sum2F
     F.m = val_(F.dTT)
     if merge <2:
         F.N_ += (f.N_ if merge else [f])
-    if F.nF=='Lt' and (R:= F.root) is not None:  # rng+ merge into root.Lt, skip dF: no root, full=0 links have no angl
-        R.dTT = (R.dTT*R.c + f.dTT*f.c) / (R.c+f.c); R.c += f.c  # complete root binding, as in sum2F
-        R.angl = F.angl = [A:= np.sum(A_:= [L.angl[0] * L.angl[1] for L in F.N_], axis=0), 1]
-        R.mang = F.mang = np.mean([comp_A(A, a)[0] for a in A_])
-        for N in f.N_: N.root = F
+    if F.nF=='Lt' :
+        F.M = sum(L.M for L in set(F.N_))
+        if (R:= F.root) is not None:  # rng+ merge into root.Lt, skip dF: no root, full=0 links have no angl
+            R.dTT = (R.dTT*R.c + f.dTT*f.c) / (R.c+f.c); R.c += f.c  # complete root binding, as in sum2F
+            R.angl = F.angl = [A:= np.sum(A_:= [L.angl[0] * L.angl[1] for L in F.N_], axis=0), 1]
+            R.mang = F.mang = np.mean([comp_A(A, a)[0] for a in A_])
+            for N in f.N_: N.root = F
     if fH==2: F.H += [f]  # f is F's next level
     elif fH and hasattr(F,'H') and getattr(f,'H',None): add_H(F.H, f.H, F)  # redundant to add_Nt?
     if getattr(f,'Ct',None) and hasattr(F,'Ct'): add2F(F.Ct, f.Ct, merge=1)
@@ -624,14 +626,14 @@ def proj_L_(pairs, r, _j=0):
     for _N,N in pairs:
         if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim): continue
         dy_dx = _N.yx - N.yx
-        Dec = rvM ** (dist:= np.hypot(*dy_dx))
+        Dec = rvM ** (dist:= np.hypot(*dy_dx)/((_N.span+N.span)/2))
         dec = (1-Dec)/ -np.log(Dec)  # ave integral decay
         lc,lr = min(_N.c,N.c), (_N.r+N.r) / 2
         TT = np.mean([f.dTT for f in (_N,N,_N.Rt,N.Rt) if f.c], axis=0)
         if N.nt: TT[0] = abs(TT[1]) - avd  # project contrast in der+?
         pTT = np.array([TT[0] * Dec, TT[1]]); mT = TT[0] * dec  # m at dist, gap mean
         if (pM:= val_(pTT,Nw_) *dec *lc) * (wPrj / (cPrj*(lr+r))) > ave:  # spec
-            pTT *= lc; C = lc  # get gap mean
+            pTT *= lc; mT *= lc; C = lc  # get gap mean (why mT is not scaled with lc here?)
             for n,A in (N,dy_dx), (_N,-dy_dx):
                 tt,MT,c = proj_N(n, dist,A,r,n.c,_j)  # proj N Lt,Nt, A: direction change
                 pTT += tt*c; mT += MT*c; C += c
@@ -657,10 +659,9 @@ def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N p
             return L.c  # contributing mass
         return 0
     cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment, mean=0
-    wTT = CoF.get().wTT*ttPrj
     iTT, eTT, MT, c = np.zeros((2,8)),np.zeros((2,8)), np.zeros(8), 0
-    for L in N.L_+N.B_: c+= proj_TT(L, cos_d, dist,L.r+_r, iTT,MT,wTT)
-    for L in N.rim:     c+= proj_TT(L, cos_d, dist,L.r+_r, eTT,MT,wTT)
+    for L in N.L_+N.B_: c+= proj_TT(L, cos_d, dist,L.r+_r, iTT,MT)
+    for L in N.rim:     c+= proj_TT(L, cos_d, dist,L.r+_r, eTT,MT)
     pTT = (iTT + eTT) / (c or eps)  # proj int,ext Ls
     FV_(CoF.get(),pTT, c * rvM** (dist/N.span+1), _r)  # why c decay?
     return pTT, MT/(c or eps), c
@@ -747,12 +748,12 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
     G_, TT,C,R = [],np.zeros((2,8)),0,0
     for n_,ntt,nc,l_,ltt,lc,b_,btt,bc,merged in Gt_:
         if not merged:
-            if gv_(val_(ntt+ltt+btt, Trcw_) * ((nc+lc+bc+wTrc)/(r+cTrc)) - ave):  # wrap singletons
+            if gv_(val_(ntt+ltt+btt, Trcw_) * ((nc+lc+bc)*wTrc/(r*cTrc)) - ave):  # wrap singletons
                 TT += ntt+ltt+btt; C += nc+lc+bc; R += r*(nc+lc+bc)  # add Bt from neg Ls per PP?
                 G_ += [sum2G((n_,l_,b_), ttTrc, root, r)]  # edge G, sub+ nested
             else:
                 for N in n_: N.root=root
-    if val_(TT,root.wTT[0]*Trcw_) * ((C+wTrc)/(r+1+cTrc)) * ((len(G_)-1)*wL) > ave:
+    if val_(TT,root.wTT[0]*Trcw_) * ((C+wTrc)/((r+1)*cTrc)) * ((len(G_)-1)*wL) > ave:
         _G_+=G_; _TT+=TT; _C+=C  # concat in tile
         FV_(CoF.get(), *sum_vt(_G_))
     return _G_, _TT, _C, r+R/_C
@@ -795,7 +796,7 @@ def vect_edge(T, iY,iX,Ly,Lx, rV=1):  # T=tile, PP_ cross_comp and floodfill to 
                             PPd_ = list({B.root for B in N.B_}); N.Bt = sum2F(PPd_, nF='Bt')
                             N.Bt.N_ = PPd_; [setattr(B,'root',N.Bt) for B in PPd_]
                     tt,c,r = sum_vt(N_)
-                    if gv_(val_(tt,Vctw_) * ((c+wVct)/ (3+cVct)) * ((len(PPm_)-1)*wL) - ave):
+                    if gv_(val_(tt,Vctw_) * ((c*wVct)/ (3*cVct)) * ((len(PPm_)-1)*wL) - ave):
                         G_,TT,c,R = trace_edge([F2N(N) for N in N_], G_,TT,c,3,T)  # flatten B_-mediated Gs
                     C += c  # after c adds new value from trace_edge
     if G_:
@@ -820,7 +821,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
                         proj_focus(PV__,frame==None,y,x,_T,elev)  # -> projected value map
                         for _y,_x in ((y-1,x), (y+1,x), (y,x-1), (y,x+1)):  # fill 4 adjacent cells
                             if not (0<=_y<Ly and 0<=_x<Lx) or frame[_y,_x] is not None: continue  # outside frame or checked
-                            if gv_(PV__[_y,_x] - ave):  # accumulated from all adjacent tiles
+                            if gv_(PV__[_y,_x]* (wFrm/(cFrm*elev)) - ave):  # accumulated from all adjacent tiles (elev is r?)
                                 iy = _y**elev; ix = _x**elev
                                 if T := frame_H(image, iy,ix, Y,X, rV, max_elev=elev+1):  # agg+: incr to the current level
                                     _T_+= [(T,_y,_x)]; frame[_y,_x]=T
@@ -828,7 +829,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
             __T_ = _T_
         if T_:
             TT,C,R = sum_vt(T_, wTT=Frmw_); R += elev
-            if val_(TT,Frmw_) * ((C+wFrm)/(R+cFrm)) > ave:
+            if val_(TT,Frmw_) * ((C*wFrm)/(R*cFrm)) > ave:
                 return T_,C,R
         return [],0,0
     Fr, aH, oH = [],[],[]; aTT=oTT=np.zeros((2,8)); global ave,avd  # regime refs across levs / ffeedback
@@ -839,7 +840,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
             N_ = [g for t in tile_ for g in t.N_]; m,_,c,r = sum_vt(N_,fm=1)  # concat edge Gs
             Fr = sum2G((N_,[],[]),ttFrm)  # replace tile_,angl,l_ / loop: T=Fr
             Fr.Nt.H += [sum2F(tile_)]  # min processed
-            if gv_(m* (c*wX / (r+1)+cX)) - ave:  # xcomp unpacked tiles
+            if gv_(m * (c*wX / ((r+1)*cX)) - ave):  # xcomp unpacked tiles
                 if cross_comp(Fr, proj_L_(combinations(N_,2), r),r) and elev and ffb:  # ffb=1 in main, no ffeedback in side tiles
                     Fr,aTT,oTT,aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH
                     elev += 1; T=Fr  # next-extension seed
