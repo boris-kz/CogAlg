@@ -117,11 +117,10 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
         if _N != N:  # CN in frame_H, spec; else CC?
             N_ += [_N,N]; pm = val_(pTT,Nw_)
             if fall or pLM * (wN /((_r+lr)*cN)) > ave:  # projected sum m*c x span
-                L = comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0],pLM=pLM); L_+= [L]
+                L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0],pLM=pLM)]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                pL = CN(typ=-1, nt=[_N,N], dTT=pTT,m=pm,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2, M=pLM)
-                L_+= [pL]; N.rim+= [pL]; _N.rim+= [pL]
+                L_+= [pL:=CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2,M=pLM)]; N.rim+=[pL];_N.rim+=[pL]
     if L_:
         Lt = sum2F(L_,root=None if dF else root, nF='Lt'); tt,m,c,r = Lt.dTT, Lt.m, Lt.c, Lt.r; root.M = Lt.M
         if dF:  # comp_F: adds to dF vals, no agg+
@@ -315,7 +314,7 @@ def cluster_N(root, _N_, _r,_c,_j):  # flood-fill -> seeds with L_,B_ -> cluster
     Gt_,in__,fin_,G_,C_ = [],set(),[],[],[]  # root attrs, add prelink pL_,pN_? fin_ should be tile-wide?
     for N in _N_:  # form seed per remaining N
         if N in fin_ or (root.root and not N.exe): continue  # no exemplars in Fg
-        N_ = [N]; fin_ += [N]  # init G
+        N_ = [N]; fin_ += [N]  # Gt
         in_ = set(); __L_= N.rim  # spliced rim
         while __L_:
             _L_ = []
@@ -323,38 +322,35 @@ def cluster_N(root, _N_, _r,_c,_j):  # flood-fill -> seeds with L_,B_ -> cluster
                 _N = L.nt[0] if L.nt[1] in fin_ else L.nt[1]; in_.add(L)
                 if _N not in fin_:
                     pm,nm = nt_vt(*L.nt)  # +,-m
-                    if pm * (wcN / (ccN*_r)) > ave:  # nt rim density
+                    if pm * (rW:= (wcN*L.c / (ccN*(L.r+_r)))) > ave:  # nt rim density
                         span = np.sqrt(len(N_))  # approx span
                         if span > 3:  # refine by norm rim connectivity
                             iM = sum([L.m for L in _N.rim if (L.nt[0] if L.nt[1] is _N else L.nt[1]) in N_])
-                            if iM * rvM * (L.c*wcN / (ccN*(L.r+_r-1))) < ave: continue  # normalized N-to-N_ match, sum for sum2G?
-                        N_ += [_N]; fin_ += [_N]
-                        _L_+= [l for l in _N.rim if l not in (in_|in__) and ((l.nt[0] in fin_) ^ (l.nt[1] in fin_))]  # new frontier links, +|-?
+                            if iM * rvM * rW > ave:  # normalized N-to-N_ match, sum for sum2G?
+                                _L_+= [l for l in _N.rim if l not in (in_|in__) and ((l.nt[0] in fin_)^(l.nt[1] in fin_))]  # new frontier links, +|-?
+                                N_ += [_N]; fin_ += [_N]
             __L_ = list(set(_L_))
-        if N_:
-            n_set = set(N_); L_,B_ = rim2LB(N_)  # internal match links, perimeter = CC frontier
-            ft_ = []
-            for i,(F_,nF) in enumerate(zip((N_,L_,B_),('Nt','Lt','Bt'))):
-                F_ = list(set(F_)) or []; tt,fc,fr = sum_vt(F_,wTT=ttcN) if F_ else (np.zeros((2,8)),0,0)
-                ft_+= [[tt,fc,fr]]
-            (nt,nc,nr),(lt,lc,lr),(bt,bc,br) = ft_
-            c = nc+lc+bc; r = (nr*nc +lr*lc +br*bc) /c; m = 0
-            if L_:
-                dec = rvM ** (np.mean([n.span for n in N_])/ np.mean([l.span for l in L_]))  # core rel decay,=vM?
-                nm,lm,bm = [val_(tt, root.wTT[0]*cNw_) for tt in (nt,lt,bt)]
-                tM,tC = 0,0
-                if hasattr(root,'m_'):  # root is G with typed nodes: type mass of sub-G nodes
-                    for n,tm,tc in zip(root.N_,root.m_,root.c_):
-                        if n in n_set: tM += tm*tc; tC += tc
-                coreM = (nm*nc* dec + lm*lc + tM) / (nc+lc+tC)  # Nt+Lt
-                m = coreM * (1-bm)  # core mass * contour specificity
+        ntt,nc,nr = sum_vt(N_:= list(set(N_)), wTT=ttcN)  # N_ can't be empty
+        if len(N) > 1:  # lose singletons?
+            L_,B_ = rim2LB(N_)  # can't be empty, perimeter = CC frontier
+            ltt,lc,lr = sum_vt(L_,wTT=ttcN); btt,bc,br = sum_vt(B_,wTT=ttcN)
+            c = nc+lc+bc; r = (nr*nc +lr*lc +br*bc) /c
+            # not revised:
+            dec = rvM ** (np.mean([n.span for n in N_])/ np.mean([l.span for l in L_]))
+            nm,lm,bm = [val_(tt, root.wTT[0]*cNw_) for tt in (ntt,ltt,btt)]
+            tM,tC = 0,0
+            if hasattr(root,'m_'):  # root is G with typed nodes: type mass of sub-G nodes
+                for n,tm,tc in zip(root.N_,root.m_,root.c_):
+                    if n in N_: tM += tm*tc; tC += tc
+            coreM = (nm*nc* dec + lm*lc + tM) / (nc+lc+tC)  # Nt+Lt
+            m = coreM * (1-bm)  # core mass * contour specificity
             if gv_(m * (c*wcN/(r*ccN)) * ((len(N_)-1)*wL) - ave):
                 G = sum2F(N_,root,nF='C',typ=3,m=m); G.L_,G.B_ = L_,B_  # seed: raw G with links and perimeter
                 Gt_ += [(G,m,c,r)]; in__|=in_
     if Gt_:
         g_, R,C = [],0,0
         for G, m,c,r in Gt_:  # type seeds
-            if gv_(m* (c*wcC /((_r+r+1)*ccC)) * ((len(G.N_)-1)*wL) - ave):
+            if gv_(m* (c*wcC /((r+_r+1)*ccC)) * ((len(G.N_)-1)*wL) - ave):
                 g_+=[G]; R+= r*c; C+= c
         if g_: C_= cluster_C(root, g_,_r+R/C,_j) or []  # types -> n.root_
         if C_:
@@ -625,45 +621,40 @@ def proj_L_(pairs, r, _j=0):
     pL_ = []
     for _N,N in pairs:
         if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim): continue
-        dy_dx = _N.yx - N.yx
-        Dec = rvM ** (dist:= np.hypot(*dy_dx)/((_N.span+N.span)/2))
-        dec = (1-Dec)/ -np.log(Dec)  # ave integral decay
-        lc,lr = min(_N.c,N.c), (_N.r+N.r) / 2
-        TT = np.mean([f.dTT for f in (_N,N,_N.Rt,N.Rt) if f.c], axis=0)
+        dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2
+        Dec = rvM ** (rdist:= (dist:= np.hypot(*dy_dx)) / ((_N.span+N.span)/2))  # terminal decay
+        dec = (1-Dec)/ -np.log(Dec)  # mean decay
+        TT = np.mean([(n.Rt if n.Rt.c else n).dTT for n in (_N,N)], axis=0)  # ext|int proj mean
         if N.nt: TT[0] = abs(TT[1]) - avd  # project contrast in der+?
-        pTT = np.array([TT[0] * Dec, TT[1]]); mT = TT[0] * dec  # m at dist, gap mean
-        if (pM:= val_(pTT,Nw_) *dec *lc) * (wPrj / (cPrj*(lr+r))) > ave:  # spec
-            pTT *= lc; mT *= lc; C = lc  # get gap mean (why mT is not scaled with lc here?)
-            for n,A in (N,dy_dx), (_N,-dy_dx):
-                tt,MT,c = proj_N(n, dist,A,r,n.c,_j)  # proj N Lt,Nt, A: direction change
-                pTT += tt*c; mT += MT*c; C += c
-            pTT /= C
-            pM = val_([mT/C],Nw_) * dist * lc  # refined terminal, no *lc?
-        pL_ += [[dist, dy_dx,_N,N, lc,lr, pTT, pM]]  # projection, criterion
+        tTT = np.array([TT[0]*Dec,TT[1]])  # terminal dTT
+        if (pM:= val_(TT,Nw_) *dec *rdist *lc) * (wPrj / (cPrj*(lr+r))) > ave:  # gap integral
+            _tt,_mt,_c = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec / N
+            tt, mt, c = proj_N(N,dist, dy_dx, r,N.c,_j)
+            pM = val_([(mt*c +_mt*_c) /(C:=_c+c)], Nw_) * rdist * lc  # replace estimate
+            tTT = (tt * c + _tt * _c) / C
+        pL_ += [[dist, dy_dx,_N,N, lc,lr, tTT, pM]]  # projection, criterion
     return pL_
 
 def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
 
-    def proj_TT(L, cos_d, dist, r, pTT, MT):  # accumulate L|N' pTT with iTT|eTT internally
-
-        m_,d_ = L.dTT; ad_ = np.abs(d_)
-        Dec = rvM ** (rdist:= dist/L.span) # terminal decay
+    def proj_TT(L, cos_d, rdist, pTT, MT):  # accumulate L|N' pTT with iTT|eTT internally
+        m_,d_ = L.dTT
+        Dec = rvM ** rdist  # terminal decay
         dec = (1-Dec)/ -np.log(Dec)  # ave integral decay
         avad_ = avad__[j] + avad__[j+1]  # L.dTT[1] = d + dd: dLevs j and j+1
-        rd_ = ad_ / eps_(avad_+ad_)  # net |d| vs regime mean |d|, in 0:1: avad_ in place of m_
-        ddec_ = rd_ * cos_d * rdist  # directional loss: 0 if no net d
-        dm_ = m_ * (1-Dec + ddec_)  # loss @ dist
-        TT = np.array([m_-dm_, d_+ np.where(d_<0,-dm_,dm_) * avad_])  # transfer lost match to signed difference, in param units
-        if val_(TT) *dec *L.c * (wPrj/(cPrj*r)) > ave:  # projected M adjustment value
-            pTT += TT*L.c; MT += m_ * (dec- ddec_/2) * L.c
-            return L.c  # contributing mass
-        return 0
-    cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment, mean=0
+        pd_ = d_ * cos_d * rdist  # projected d along A
+        rd_ = np.abs(pd_) / avad_  # same loss both ways
+        dm_ = m_ * (1 - Dec/(1+rd_))  # loss @ dist: decay x massless m of pd_, as in comp_
+        TT = np.array([m_-dm_, d_+ np.where(d_<0,-dm_,dm_) * avad_])  # val match->diff, in param units
+        pTT += TT*L.c; MT += m_ * dec * np.where(rd_, np.log1p(rd_)/eps_(rd_), 1) * L.c  # ~gap mean: dec * ln(1+rd)/rd
+        return L.c  # contributing mass
+        # A: vector to the other node, |A| = dist:
+    cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment
     iTT, eTT, MT, c = np.zeros((2,8)),np.zeros((2,8)), np.zeros(8), 0
-    for L in N.L_+N.B_: c+= proj_TT(L, cos_d, dist,L.r+_r, iTT,MT)
-    for L in N.rim:     c+= proj_TT(L, cos_d, dist,L.r+_r, eTT,MT)
+    for L in N.L_+N.B_: c+= proj_TT(L, cos_d, dist/N.span, iTT,MT)  # member links: N's scale
+    for L in N.rim:     c+= proj_TT(L, cos_d, dist/L.span, eTT,MT)  # N's level: own span
     pTT = (iTT + eTT) / (c or eps)  # proj int,ext Ls
-    FV_(CoF.get(),pTT, c * rvM** (dist/N.span+1), _r)  # why c decay?
+    FV_(CoF.get(), pTT, c, _r)
     return pTT, MT/(c or eps), c
 
 ''' frame expansion: cross_comp lower-tile N_,C_, forward results to next lev, project feedback to scan new lower windows
@@ -821,7 +812,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
                         proj_focus(PV__,frame==None,y,x,_T,elev)  # -> projected value map
                         for _y,_x in ((y-1,x), (y+1,x), (y,x-1), (y,x+1)):  # fill 4 adjacent cells
                             if not (0<=_y<Ly and 0<=_x<Lx) or frame[_y,_x] is not None: continue  # outside frame or checked
-                            if gv_(PV__[_y,_x]* (wFrm/(cFrm*elev)) - ave):  # accumulated from all adjacent tiles (elev is r?)
+                            if gv_(PV__[_y,_x]* (wFrm/(cFrm)) - ave):  # accumulated from all adjacent tiles
                                 iy = _y**elev; ix = _x**elev
                                 if T := frame_H(image, iy,ix, Y,X, rV, max_elev=elev+1):  # agg+: incr to the current level
                                     _T_+= [(T,_y,_x)]; frame[_y,_x]=T
