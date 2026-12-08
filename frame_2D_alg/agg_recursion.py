@@ -303,14 +303,14 @@ def rim2LB(N_):
     for L in {l for n in N_ for l in n.rim}:
         if (L.nt[0] in n_set) and (L.nt[1] in n_set):
             if L.m > ave: L_ += [L]
-        else: B_ += [L]
+        else: B_ += [L]  # neg pLs shouldn't be in rim, but for positive pLs, they can be in B_?
     return L_,B_
 
 def cluster_N(root, _N_, _r,_c,_j):  # flood-fill -> Ft: Nt,Lt,Bt -> cluster_C: types, sum2G: objects
 
     Gt_,fin_,G_,C_ = [],[],[],[]
     for N in _N_:  # form Ft per remaining N
-        if N in fin_ or (root.root and not N.exe): continue  # no exemplars in Fg
+        if N in fin_: continue  # we always select exemplars now
         N_, iM_ = [], {N: np.inf}  # iM_: net match to N_ per frontier node
         while iM_:
             _N = max(iM_, key=iM_.get)  # strongest-first
@@ -325,7 +325,7 @@ def cluster_N(root, _N_, _r,_c,_j):  # flood-fill -> Ft: Nt,Lt,Bt -> cluster_C: 
             del iM_[_N]; N_ += [_N]; fin_ += [_N]
             for l in _N.rim:  # update frontier
                 n = l.nt[0] if l.nt[1] is _N else l.nt[1]
-                if n not in fin_ and n in root.N_:  # sub+ stays in root
+                if n not in fin_ and n in root.N_:  # sub+ stays in root (but this doesn't check sub+, we need fsub?)
                     iM_[n] = iM_.get(n,0) + (l.m-ave) * (l.c/(l.r+_r))
         if root.root and len(N_)==len(root.N_): break  # sub+ didn't divide root
         if len(N_) > 1:
@@ -336,8 +336,8 @@ def cluster_N(root, _N_, _r,_c,_j):  # flood-fill -> Ft: Nt,Lt,Bt -> cluster_C: 
             core = (Nt.m*Nt.c* rdec + Lt.m*Lt.c) / c
             m = core * Bt.m  # relative contrast
             if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
-                Gt_ += [[[Nt,Lt,Bt], m,c,r]]
-        else: fin_.remove(N)  # singleton: not a seed, open to later seeds
+                Gt_ += [[[Nt,Lt,Bt], m,c,r]]; continue
+        for n in N_: fin_.remove(n)  # remove Ns that failed to form Gt from fin_
     if Gt_:
         g_, R,C = [],0,0
         for Ft, m,c,r in Gt_:  # type seeds
@@ -360,6 +360,7 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
         for _C in _C_:
             n_,m_,M,T,R,up,c = [],[],0,0,0,0,0
             for n in set(_C.N_) | set(_C.F_) :  # re-test members, test frontier
+                if n not in root.N_: continue  # same as cluster_N?
                 if n not in N_: N_.add(n); n.root_, n._root_ = [],[]
                 tt = base_comp(_C, n,_j, fder=0)[0]
                 m = val_(tt,cCw_); c += n.c
@@ -396,6 +397,7 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
             for n in N_: n.root_ = [rt for rt in n.root_ if rt[0] in oC_]
             FV_(CoF.get(), *sum_vt(oC_))
             return oC_
+        for n in N_: n.root_ = []  # remove the rejected oCs
 
 def cluster_P(_C_,root,_j):  # matrix mean shift: parallel centroid refine to pooled nodes, new _C_ per loop
 
