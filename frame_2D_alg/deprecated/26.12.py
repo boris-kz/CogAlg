@@ -1017,3 +1017,61 @@ def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N p
     FV_(CoF.get(),pTT, c * rvM** (dist/N.span+1), _r)  # why c decay?
     return pTT, MT/(c or eps), c
 
+def nt_vt(n,_n):
+    pM = nM = 0  # exclusive match | contrast
+    for l in set(n.rim+_n.rim):
+        if (m:= l.m) > ave: pM += m
+        elif ave - m > ave: nM += m  # contrast: the opposite side of marginal predictability?
+    return pM,nM
+
+def cluster_N(root, _N_, _r,_c,_j):  # flood-fill -> seeds with L_,B_ -> cluster_C: types, sum2G: objects
+
+    Gt_,in__,fin_,G_,C_ = [],set(),[],[],[]  # root attrs, add prelink pL_,pN_? fin_ should be tile-wide?
+    for N in _N_:  # form seed per remaining N
+        if N in fin_ or (root.root and not N.exe): continue  # no exemplars in Fg
+        N_ = [N]; fin_ += [N]  # Gt
+        in_ = set(); __L_= N.rim  # spliced rim
+        while __L_:
+            _L_ = []
+            for L in set(__L_) - (in__|in_):  # flood-fill via frontier links
+                _N = L.nt[0] if L.nt[1] in fin_ else L.nt[1]; in_.add(L)
+                if _N not in fin_:
+                    pm,nm = nt_vt(*L.nt)  # +,-m
+                    if pm * (rW:= (L.c/(L.r+_r))) > avcN:  # nt rim density
+                        iM = sum([L.m for L in _N.rim if (L.nt[0] if L.nt[1] is _N else L.nt[1]) in N_])
+                        if iM * rvM * rW > avcN:  # normalized N-to-N_ match, sum for sum2G?
+                            _L_+= [l for l in _N.rim if l not in (in_|in__) and ((l.nt[0] in fin_)^(l.nt[1] in fin_))]  # frontier links
+                            N_ += [_N]; fin_ += [_N]
+            __L_ = list(set(_L_))
+        ntt,nc,nr = sum_vt(N_:= list(set(N_)), wTT=ttcN)  # N_ can't be empty
+        if len(N_) > 1:  # lose singletons?
+            L_,B_ = rim2LB(N_)  # can't be empty, perimeter = CC frontier
+            ltt,lc,lr = sum_vt(L_,wTT=ttcN); btt,bc,br = sum_vt(B_,wTT=ttcN)
+            c = nc+lc+bc; r = (nr*nc +lr*lc +br*bc) /c
+            # not revised:
+            dec = rvM ** (np.mean([n.span for n in N_])/ np.mean([l.span for l in L_]))
+            nm,lm,bm = [val_(tt, root.wTT[0]*cNw_) for tt in (ntt,ltt,btt)]
+            tM,tC = 0,0
+            if hasattr(root,'m_'):  # root is G with typed nodes: type mass of sub-G nodes
+                for n,tm,tc in zip(root.N_,root.m_,root.c_):
+                    if n in N_: tM += tm*tc; tC += tc
+            coreM = (nm*nc* dec + lm*lc + tM) / (nc+lc+tC)  # Nt+Lt
+            m = coreM * (1-bm)  # core mass * contour specificity
+            if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
+                G = sum2F(N_,root,nF='C',typ=3,m=m); G.L_,G.B_ = L_,B_  # seed: raw G with links and perimeter
+                Gt_ += [(G,m,c,r)]; in__|=in_
+    if Gt_:
+        g_, R,C = [],0,0
+        for G, m,c,r in Gt_:  # type seeds
+            if gv_(m * (c/(r+_r+1)) * ((len(G.N_)-1)*wL) - avcC):
+                g_+=[G]; R+= r*c; C+= c
+        if g_: C_= cluster_C(root, g_,_r+R/C,_j) or []  # types -> n.root_
+        if C_:
+            for G, m,c,r in Gt_:  # types, before sub+ resets root_?
+                G.m_ = [max((tm for _C,tm in n.root_), default=0) for n in G.N_]
+                G.c_ = [n.c if n.root_ else 0 for n in G.N_]  # untyped nodes have no weight
+        for G, m,c,r in Gt_:  # objects
+            if gv_(m * (c/(_r+r+1)) * ((len(G.N_)-1)*wL) - avsG):
+                G_ += [sum2G(G,wTT, root,_r,_j)]  # sub+,Ft2G
+        FV_(CoF.get(), *sum_vt(G_)[:-1],_r)
+    return G_,C_
