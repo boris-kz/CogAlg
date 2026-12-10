@@ -1,12 +1,12 @@
-import numpy as np, inspect, contextvars
+import numpy as np
 from copy import copy, deepcopy
 from math import atan2, cos, pi
 from functools import reduce
 from itertools import zip_longest, combinations, product  # from multiprocessing import Pool, Manager
-from frame_blobs import frame_blobs_root, imread, comp_pixel, CBase
+from frame_blobs import frame_blobs_root, imread, comp_pixel
 from slice_edge import slice_edge
 from comp_slice import comp_slice, w_t
-from meta_code import oF_,iF_,nF_,CF,CN,CoF,wT,wTT, eps,eps_,ave,avd, trace_func,parse_funcs, call_sites, split_oF,clust_oF_,inject_oF_,gv_
+from meta_code import oF_,nF_,CF,CN,CoF,wT,wTT, eps,eps_,ave,avd, trace_func,parse_funcs, call_sites, split_oF,clust_oF_,inject_oF_,gv_
 '''
 This is a main module of open-ended clustering algorithm, designed to discover empirical patterns/clusters of indefinite complexity. 
 Lower modules cross-comp and cluster image pixels and blob slices(Ps), forming PPs: segments of matching Ps.
@@ -302,10 +302,10 @@ def exemplar_(N_,_r):  # multi-layer non-maximum suppression -> sparse clusterin
     return E_
 
 def rim2LBR(N_, rN_):
-    L_,B_,R_ = [],[],[]  # internal match links, perimeter contrast, +ve Ls out of scope
+    L_,B_,R_ = [],[],[]  # internal match links, perimeter contrast, +ve Ls
     for L in {l for n in N_ for l in n.rim}:
         if L.nt[0] in N_ and L.nt[1] in N_: L_ += [L]
-        elif L.m > ave and not (L.nt[0] in rN_ and L.nt[1] in rN_): R_ += [L]
+        elif L.m > ave and (L.nt[0] in rN_ and L.nt[1] in rN_): R_ += [L]  # why using not?
         else: B_ += [L]
     return L_,B_,R_
 
@@ -313,7 +313,7 @@ def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # flood_fill -> Ft: Nt,Lt,Bt -> s
 
     G_,fin_ = [],[]; rN_ = rN_ or root.N_
     for N in _N_:  # exemplars, form Ft per remaining N
-        if N in fin_: continue
+        if N in fin_ or N not in rN_: continue
         N_,iM_ = [], {N: np.inf}  # iM_: net match to N_ per frontier node
         while iM_:
             _N = max(iM_, key=iM_.get)  # N_ by +ve links | pLs, strong-first, within rN_
@@ -323,27 +323,44 @@ def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # flood_fill -> Ft: Nt,Lt,Bt -> s
                 n = l.nt[0] if l.nt[1] is _N else l.nt[1]
                 if n in rN_ and n not in fin_: iM_[n] = iM_.get(n,0) + (l.m-ave) * (l.c/(l.r+_r))
         if len(N_) > 1:
-            L_,B_,R_ = rim2LBR(N_,rN_)  # internal match links | pLs, perimeter contrast, +ve Ls out of scope
+            L_,B_,R_ = rim2LBR(N_, rN_)  # internal match links | pLs, perimeter contrast, +ve Ls out of scope
             Nt,Lt,Bt = [sum2F(F_,nF=nF,core_=N_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]  # not bound to root
             c = Nt.c+Lt.c; r = (Nt.r*Nt.c +Lt.r*Lt.c) /c
             rdec = rvM ** (Lt.span/ Nt.span)  # Nt.m decay over Lt
             core = (Nt.m*Nt.c* rdec + Lt.m*Lt.c) / c
             m = core * Bt.m  # relative contrast
             if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
-                G_ += [sub_G([Nt,Lt,Bt], R_, root,_r,_j)]; continue
+                G_ += [Ft2G((Nt,Lt,Bt),wTT,root,_r,_j,R_)]; continue
         for n in N_: fin_.remove(n)  # failed Gt: open to later seeds
-    if G_: FV_(CoF.get(), *sum_vt(G_)[:-1],_r)
+    if G_:
+        G_ = merge_eval(G_,root,_r,_j,rN_)
+        G_ = [sub_G(G,_r,_j) for G in G_]; sum2F(G_,root,nF='Nt')  # cluster_N always is Nt fork
+        FV_(CoF.get(), *sum_vt(G_)[:-1],_r)  # after sub+?
     return G_
 
-def sub_G(Ft, R_, root, _r,_j):  # sub+ on Ft -> flat sub_Gs, else Ft2G: terminal G -> verify pLs -> Ct
+def merge_eval(G_,root,_r,_j,rN_):  # merge by overlapping X_'s m
 
-    Nt,Lt,Bt = Ft; sG_ = []
+    G_,out_ = copy(G_),[]
+    while G_:
+        G = G_.pop(0); g_ = [G]; X_ = set(G.rim)
+        while G_:
+            M,g = max(((sum(L.m for L in X_ & set(g.rim)),g) for g in G_), key=lambda t:t[0])  # get the highest M first
+            if M <= avcN: break
+            g_ += [g]; X_.update(g.rim); G_.remove(g)
+        if len(g_) > 1:
+            N_ = [n for g in g_ for n in g.N_]
+            L_,B_,_ = rim2LBR(N_,rN_)
+            G = Ft2G((N_,L_,B_),root,G.wTT,_r,_j)  # merge gs
+        out_ += [G]
+    for G in out_: G.Rt = CF(root=G,nF='Rt',wTT=G.wTT)
+    return out_
+
+def sub_G(G, root, _r,_j=0):  # sub+ on Ft -> flat sub_Gs, else Ft2G: terminal G -> verify pLs -> Ct
+
+    Nt,Lt = G.Nt,G.Lt
     if gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(Nt.N_)-1)*wL) - avcN):
-        if sG_:= cluster_N(root, exemplar_(Nt.N_,_r+1), _r+1,Lt.c,_j, Nt.N_):  # sub+
-            Nt = sum2F(sG_,root); Lt,Bt = [],[]
-    G = Ft2G([Nt,Lt,Bt], R_,wTT, root,_r,_j)
-    if len(sG_)>1 and gv_(Nt.m * (Nt.c/(Nt.r+_r+1)) * ((len(sG_)-1)*wL) - avX):  # sub_G vals project their mutual match
-        cross_comp(G, proj_L_(combinations(sG_,2)), _r+1)  # agg+ in G: forms G.Lt
+        if len(sG_ := cluster_N(G,exemplar_(Nt.N_,_r+1),_r+1,Lt.c,_j,Nt.N_))>1 and gv_((Nt:=G.Nt).m * (Nt.c/(Nt.r+_r+1)) * ((len(sG_)-1)*wL) - avX):
+            cross_comp(G,proj_L_(combinations(sG_,2),_r+1,_j),_r+1,_j=_j) 
     if gv_(G.m * (G.c/ (G.r+_r)) * ((len(G.N_)-1)*wL) - avcC):
         eN_ = [{n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt if n in G.N_} for E in exemplar_(G.N_,_r+1)]
         cluster_C(G, [sum2F(list(n_), G,nF='C',typ=3) for n_ in eN_ if n_], _r+1,_j)  # forms G.Ct
@@ -428,15 +445,15 @@ def m_func(m_, wT=wT):  # G.m / param w/o its own column
     wm_ = m_ * wT
     return (wm_.sum() - wm_) / (wT.sum() - wT)
 
-def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
+def Ft2G(Ft,root=None, wTT=wTT, _r=0, _j=0, R_=[]):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
 
-    G = CN(root=root, R=R_, wTT=wTT)
+    G = CN(root=root, wTT=wTT)
     N_ = Ft[0].N_ if isinstance(Ft[0],CF) else Ft[0]
     for N in N_:
         if N.rim: N.Rt = sum2F(N.rim,root=N,nF='Rt')
     for F,nF in zip(Ft,('Nt','Lt','Bt')):
        if F:
-           F = F if isinstance(F,CF) else sum2F(F,nF=nF,core_=N_)
+           F = F if isinstance(F,CF) else sum2F(F,G,nF=nF,core_=N_)
            F.root = G; F.wTT = G.wTT; setattr(G,nF,F)
     Nt,Lt,Bt = G.Nt,G.Lt,G.Bt  # no Dt?
     G.yx,G.kern,G.box = Nt.yx,Nt.kern,Nt.box
@@ -454,6 +471,7 @@ def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lis
     nm_,lm_ = [m_func(tt[0]) for tt in (Nt.dTT,Lt.dTT)]
     bm_ = m_func(np.abs(Bt.dTT[1]) / (avad__[0]+avad__[1])) if Bt else 1  # L.dTT[1]=d+dd
     G.mt_ = (nm_*Nt.c *N_dec + lm_*Lt.c) / (Nt.c+Lt.c) * bm_  # G.m w/o own param
+    if R_: sum2F(R_,G,nF='Rt')
     FV_(CoF.get(), G.dTT, G.c, G.r)
     return G
 
@@ -477,7 +495,6 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None):  # c|c*m -w
         F.m = val_([np.abs(TT[1]) / (avad__[0]+avad__[1])])  # contrast, L.dTT[1]=d+dd
     else:
         F.m = val_(TT) if m is None else m
-        F.L_,F.B_,F.R_ = rim2LBR(N_,root.N_)  # ?
     if nF=='Lt': [add_H(F.H, n.H, F) for n in N_ if n.H]
     if root is None: return F
     F.wTT = root.wTT
@@ -720,7 +737,7 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
         if not merged:
             if gv_(val_(ntt+ltt+btt, Trcw_) * ((nc+lc+bc)/r) - avTrc):  # wrap singletons
                 TT += ntt+ltt+btt; C += nc+lc+bc; R += r*(nc+lc+bc)  # add Bt from neg Ls per PP?
-                G_ += sub_G(Ft2G((n_,l_,b_),ttTrc, root, r), root, r)  # edge G, sub+ nested
+                G_ += [sub_G(Ft2G((n_,l_,b_),root,ttTrc,r), root, r)]  # edge G, sub+ nested
             else:
                 for N in n_: N.root=root
     if val_(TT,root.wTT[0]*Trcw_) * (C/(r+1)) * ((len(G_)-1)*wL) > avTrc:
@@ -771,7 +788,7 @@ def vect_edge(T, iY,iX,Ly,Lx, rV=1):  # T=tile, PP_ cross_comp and floodfill to 
                     C += c  # after c adds new value from trace_edge
     if G_:
         FV_(CoF.get(), TT, C,1)
-        return Ft2G((G_,[],[]), ttVct, T,R)  # return sub-PPs?
+        return Ft2G((G_,[],[]),T,ttVct,R)  # return sub-PPs?
 
 def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
@@ -808,7 +825,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
         tile_,C,R = fill_frame(iY, iX, elev, T)  # seed tile -> sparse higher scope tile( oH( aH
         if tile_:
             N_ = [g for t in tile_ for g in t.N_]; m,_,c,r = sum_vt(N_,fm=1)  # concat edge Gs
-            Fr = Ft2G((N_,[],[]),ttFrm)  # replace tile_,angl,l_ / loop: T=Fr
+            Fr = Ft2G((N_,[],[]),wTT=ttFrm)  # replace tile_,angl,l_ / loop: T=Fr
             Fr.Nt.H += [sum2F(tile_)]  # min processed
             if gv_(m * (c/(r+1)) - avX):  # xcomp unpacked tiles
                 if cross_comp(Fr, proj_L_(combinations(N_,2), r),r) and elev and ffb:  # ffb=1 in main, no ffeedback in side tiles
