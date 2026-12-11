@@ -6,7 +6,7 @@ from itertools import zip_longest, combinations, product  # from multiprocessing
 from frame_blobs import frame_blobs_root, imread, comp_pixel
 from slice_edge import slice_edge
 from comp_slice import comp_slice, w_t
-from meta_code import oF_,nF_,CF,CN,CoF,wT,wTT, eps,eps_,ave,avd, trace_func,parse_funcs, call_sites, split_oF,clust_oF_,inject_oF_,gv_
+from meta_code import oF_,nF_,iF_,CF,CN,CoF,wT,wTT, eps,eps_,ave,avd, trace_func,parse_funcs, call_sites, split_oF,clust_oF_,inject_oF_,gv_
 '''
 This is a main module of open-ended clustering algorithm, designed to discover empirical patterns/clusters of indefinite complexity. 
 Lower modules cross-comp and cluster image pixels and blob slices(Ps), forming PPs: segments of matching Ps.
@@ -112,7 +112,7 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 - feedback filter updates 
 '''
 
-def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, compared nodes are objects if fN else types
+def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # recursion root, compared nodes are objects if fN else types
 
     L_,N_,G_,C_,Dt = [],[],[],[],[]
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
@@ -131,27 +131,17 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
         for N in (N_:= list(set(N_))):
             mT___(N,_j)
             if N.rim: sum2F(N.rim, N, nF='Rt')
-        if fN:
-            if gv_(m * (c/r) * ((len(L_)-1)*wL) - avcN):  # CN-> flat Gs, types in terminal Gs only
-                G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j)  # flood_fill on pLs
-                C_ = [C for G in G_ if G.Ct for C in G.Ct.N_]  # cross-G types: fuse | nest below
-        elif gv_(m * (c/r) * ((len(L_)-1)*wL) - avcC):  # CC-> hCC
-            E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in exemplar_(N_,r+1)]  # one-hop exemplar CN
-            C_ = cluster_C(root, [sum2F(list(set(N_)), root,nF='C',typ=3) for N_ in E_], r+1,_j) or []  # forms root.Ct
+        if gv_(m * (c/r) * ((len(L_)-1)*wL) - avcN):  # CN-> flat Gs, types in terminal Gs only
+            G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j)  # flood_fill on pLs
         Lt = sum2F(L_, root, nF='Lt'); tt,c,r = Lt.dTT, Lt.c, Lt.r; root.M = Lt.M
         FV_(CoF.get(), tt,c,r)  # lev
-        if fN and (dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]):  # internal contrast links, incl. verified in cluster_N
+        if (N_[0].typ != 3) and (dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]):  # internal contrast links, incl. verified in cluster_N
             Dt = sum2F(dL_, root=root, nF='Dt'); Dt.r+= _r+1
             if gv_(-Dt.m * (Dt.c/Dt.r) * ((len(dL_)-1)*wL) - avX):  # der+
                 cross_comp(F2N(Dt),  proj_L_(combinations(dL_,2), Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2,fH=0)  # Dt.Lt+=dLs
-        if C_:
-            Ct = sum2F(C_,root,nF='Ct', typ=C_[0].typ) if fN else root.Ct  # level Ct of cross-G types | formed in cluster_C
-            if C_[0].typ==3 and gv_(Ct.m * (Ct.c/Ct.r) * ((len(C_)-1)*wL) - avX):  # if spatially isolated Cs
-                C_ = cross_comp(F2N(Ct), proj_L_(combinations(C_,2),_r,_j), _r,fN=0,_j=_j) or C_  # fuse_C -> higher types, Ct.Ct
         if G_:
-            Nt = sum2F(G_,root,nF='Nt')  # prior Nt -> Nt.H
-            if gv_(Nt.m * (Nt.c/Nt.r) * ((len(G_)-1)*wL) - avX):  # object agg+:
+            if gv_((Nt:=root.Nt).m * (Nt.c/Nt.r) * ((len(G_)-1)*wL) - avX):  # object agg+:
                 G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j),_r,_j=_j) or G_  # replaces root.Lt
     return G_ + C_ # composition flag
 
@@ -313,7 +303,7 @@ def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill -> Ft: Nt,Lt,Bt -> sub_G: 
 
     G_,fin_ = [],[]; top = rN_ is None; rN_ = rN_ or root.N_
     for N in _N_:  # exemplars, form Ft per remaining N
-        if N in fin_: continue
+        if N in fin_ or N not in rN_: continue
         N_,iM_ = [], {N: np.inf}  # iM_: net match to N_ per frontier node
         while iM_:
             _N = max(iM_, key=iM_.get)  # N_ by +ve links | pLs, strong-first, within rN_
@@ -330,42 +320,47 @@ def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill -> Ft: Nt,Lt,Bt -> sub_G: 
             core = (Nt.m*Nt.c* rdec + Lt.m*Lt.c) / c
             m = core * Bt.m  # relative contrast
             if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
-                G_ += [sub_G([Nt,Lt,Bt], R_, root,_r,_j)]; continue  # pre-G segmented sub_G_s
+                G_ += [sub_G([Nt,Lt,Bt], R_, root,_r,_j,ttcN)]; continue  # pre-G segmented sub_G_s
         for n in N_: fin_.remove(n)  # failed Gt: open to later seeds
     if top:  # merge eval across init Gs
         for _g_,g_ in combinations(G_,r=2):  # init G pair
-            for _g,g in product(_g_,g_):
-                if g in g_ and _g in _g_ and (oL_:= (r_:=set(g.R_)) & (_r_:=set(_g.R_))):  # outer rim olp
-                    if sum((l.m-ave) * (l.c/(l.r+_r)) for l in oL_) > avcN:
-                        add2F(_g,g, merge=1); _g.R_ = list(_r_^r_); g_.remove(g)
-    G_ = [g for g_ in G_ for g in g_]  # unpack init Gs, in sub+ too
+            for i in range(len(_g_)):
+                for j in range(len(g_)):
+                    _g,g = _g_[i],g_[j]
+                    if g in g_ and _g in _g_ and g != _g and (oL_:= (r_:=set(g.R_)) & (_r_:=set(_g.R_))):  # outer rim olp
+                        if sum((l.m-ave) * (l.c/(l.r+_r)) for l in oL_) > avcN:
+                            add2F(_g,g, merge=1); _g.R_ = list(_r_^r_); g_[j] =_g  # replace
+    G_ = list({g for g_ in G_ for g in g_})  # unpack init Gs, in sub+ too
     if G_ and top:  # Nt is the only valid top fork
         R=root; sum2F(G_,R,nF='Nt'); R.Lt,R.Bt,R.Ct,R.Dt = [CF(nF=nF, m=1) for nF in ('Lt','Bt','Ct','Dt')]
         if gv_(R.m * (R.c/ (R.r+_r)) * ((len(G_)-1)*wL) - avcC):
             N_ = [N for G in G_ for N in G.N_]  # splice across sub-Gs
             E_ = [{n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt if n in N_} for E in exemplar_(N_,_r+1)]
-            cluster_C(root, [sum2F(list(n_), root,nF='C',typ=3) for n_ in E_ if n_], _r+1,_j)
+            cluster_C(root, [sum2F(list(n_), root,nF='C',typ=3) for n_ in E_ if n_], _r+1,_j,rN_)       
+            if gv_((Ct:=root.Ct).m * (Ct.c/Ct.r) * ((len(root.C_)-1)*wL) - avX):  # if spatially isolated Cs
+                cross_comp(F2N(Ct), proj_L_(combinations(root.C_,2),_r,_j), _r,fN=0,_j=_j)  # fuse_C -> higher types, Ct.Ct
+        
         FV_(CoF.get(), *sum_vt(G_)[:-1],_r)
     return G_
 
-def sub_G(Ft, R_, root, _r,_j):  # sub+ on Ft -> flat sub_Gs, else Ft2G: terminal G
+def sub_G(Ft, R_, root, _r,_j, wTT):  # sub+ on Ft -> flat sub_Gs, else Ft2G: terminal G
 
     Nt, Lt, Bt = Ft
     if gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(Nt.N_)-1)*wL) - avcN):
         if G_:= cluster_N(root, exemplar_(Nt.N_,_r+1), _r+1,Lt.c,_j, Nt.N_):
             return G_  # sub+, agg+ in xcomp
-    return [Ft2G([Nt,Lt,Bt], R_,wTT, root,_r,_j)]  # terminal fork: n.root = G, G.rim = R_
+    return [Ft2G([Nt,Lt,Bt],root,wTT,_r,_j,R_)]  # terminal fork: n.root = G, G.rim = R_
 
-def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims, add re-seeding by rejected Ns?
+def cluster_C(root, _C_, _r,_j,rN_=[]):  # refine/expand C seeds through their N_ rims, add re-seeding by rejected Ns?
 
-    N_ = {n for C in _C_ for n in C.N_}; term_C_ = []
+    N_ = {n for C in _C_ for n in C.N_}; term_C_ = []; rN_ = rN_ or root.N_
     for n in N_: n._root_ = n.root_; n.root_ = []  # prior Cs in _root_
     while True:
         C_,cnt,rdn,Up,lc = [],0,0,0,0  # reform C_, update, test C rims
         for _C in _C_:
             n_,m_,M,T,R,up,c = [],[],0,0,0,0,0
             for n in set(_C.N_) | set(_C.F_) :  # re-test members, test frontier
-                if n not in root.N_: continue  # same as cluster_N?
+                if n not in rN_: continue  # same as cluster_N?
                 if n not in N_: N_.add(n); n.root_, n._root_ = [],[]
                 tt = base_comp(_C, n,_j, fder=0)[0]
                 m = val_(tt,cCw_); c += n.c
@@ -437,7 +432,7 @@ def m_func(m_, wT=wT):  # G.m / param w/o its own column
 
 def Ft2G(Ft,root=None, wTT=wTT, _r=0, _j=0, R_=[]):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
 
-    G = CN(root=root, wTT=wTT, R_=R_)
+    G = CN(root=root, wTT=wTT); G.R_ = R_
     N_ = Ft[0].N_ if isinstance(Ft[0],CF) else Ft[0]
     for N in N_:
         if N.rim: N.Rt = sum2F(N.rim,root=N,nF='Rt')
@@ -726,7 +721,8 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
         if not merged:
             if gv_(val_(ntt+ltt+btt, Trcw_) * ((nc+lc+bc)/r) - avTrc):  # wrap singletons
                 TT += ntt+ltt+btt; C += nc+lc+bc; R += r*(nc+lc+bc)  # add Bt from neg Ls per PP?
-                G_ += [sub_G(Ft2G((n_,l_,b_),root,ttTrc,r), root, r)]  # edge G, sub+ nested
+                Ft = [sum2F(F_,nF=nF,core_=n_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((n_,l_,b_),('Nt','Lt','Bt'))]
+                G_ += sub_G(Ft,[],root,r,0,ttTrc)  # edge G, sub+ nested
             else:
                 for N in n_: N.root=root
     if val_(TT,root.wTT[0]*Trcw_) * (C/(r+1)) * ((len(G_)-1)*wL) > avTrc:
