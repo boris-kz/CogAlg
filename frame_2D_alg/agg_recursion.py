@@ -322,7 +322,7 @@ def cluster_N_claude(root, _N_, _r,_c,_j, rN_=None):  # fill -> Ft -> sub_G: fla
                 if _g not in G_: continue
                 V_[_g] = V_.get(_g,0) + (L.m-ave) * L.c/(L.r+_r)
                 if L.m > ave and seed[a] != seed[b]: x_.add(_g)
-            if x_ and V_[_g:= max(x_, key=V_.get)] > avcN:
+            if x_ and V_[(_g:= max(x_, key=V_.get))] > avcN:
                 Ft,R_ = rim2Ft(g.N_+_g.N_)  # crossing Ls become Lt
                 G_.remove(g); G_.remove(_g); G_ += [G:= Ft2G(Ft,root,_r=_r,_j=_j,R_=R_)]; Q += [G]  # re-eval merged G
     if G_ and top:
@@ -373,10 +373,10 @@ def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill -> Ft: Nt,Lt,Bt -> sub_G: 
         while iM_:
             _N = max(iM_, key=iM_.get)  # N_ by +ve links | pLs, strong-first, within rN_
             if iM_[_N] <= avcN: break  # the rest is weaker
-            del iM_[_N]; N_ += [_N]; fin_ += [_N]
+            del iM_[_N]; N_ += [_N]  # not adding tentative _N to fin, only after sub_G
             for l in _N.rim:  # update frontier, pL.m as L.m
                 n = l.nt[0] if l.nt[1] is _N else l.nt[1]
-                if n in rN_ and n not in fin_: iM_[n] = iM_.get(n,0) + (l.m-ave) * (l.c/(l.r+_r))
+                if n in rN_ and n not in fin_ and n not in N_: iM_[n] = iM_.get(n,0) + (l.m-ave) * (l.c/(l.r+_r))
         if len(N_) > 1:
             L_,B_,R_ = rim2LBR(N_,rN_)  # internal match links | pLs, perimeter contrast, +ve Ls out of scope
             Nt,Lt,Bt = [sum2F(F_,nF=nF,core_=N_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]
@@ -385,15 +385,27 @@ def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill -> Ft: Nt,Lt,Bt -> sub_G: 
             core = (Nt.m*Nt.c* rdec + Lt.m*Lt.c) / c
             m = core * Bt.m  # relative contrast
             if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
-                G_ += [sub_G([Nt,Lt,Bt], R_,root, ttcN,_r,_j)]; continue  # pre-G segmented sub_G_s
-        for n in N_: fin_.remove(n)  # failed Gt: open to later seeds
+                g_ = sub_G([Nt,Lt,Bt], R_,root,ttcN,_r,_j)
+                # update fin_ for finalized member from sub+
+                G_ += [g_]; fin_.update(n for g in g_ for n in g.N_)  # pre-G segmented sub_G_s
     if top:  # merge eval across init Gs
         for _g_,g_ in combinations(G_,r=2):  # init G pair
-            for _g,g in product(_g_,g_):
-                if g in g_ and _g in _g_ and (oL_:= (r_:=set(g.R_)) & (_r_:=set(_g.R_))):  # outer rim olp
-                    if sum((l.m-ave) * (l.c/(l.r+_r)) for l in oL_) > avcN:
-                        add2F(_g,g, merge=1); _g.R_ = list(_r_^r_); g_.remove(g)
-    G_ = [g for g_ in G_ for g in g_]  # unpack init Gs, in sub+ too
+            for i in range(len(_g_)):
+                for j in range(len(g_)):
+                    _g,g = _g_[i],g_[j]
+                    if g in g_ and _g in _g_ and g != g and (oL_:= (r_:=set(g.R_)) & (_r_:=set(_g.R_))):  # outer rim olp
+                        if sum((l.m-ave) * (l.c/(l.r+_r)) for l in oL_) > avcN:
+                            add2F(_g,g, merge=1); _g.R_ = list(_r_^r_)
+                            for n in g.N_: n.root = _g  # or move this to add2F?
+                            '''
+                            L_,B_,R_ = rim2LBR((N_:= _g.N_+g.N_),rN_)
+                            Ft = [sum2F(F_,nF=nF,core_=N_) if F_ else CF(nF=nF,m=1)
+                                  for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]
+                            G = Ft2G(Ft,list(_r_^r_),root,ttcN,_r,_j)
+                            for __g_ in G_: g_[:] = [G if (__g is g or __g is _g) else __g for __g in __g_]
+                            '''
+                            for __g_ in G_: g_[:] = [_g if __g is g else __g for __g in __g_]  # update all G_
+    G_ = list({g for g_ in G_ for g in g_})  # unpack init Gs, in sub+ too
     if G_ and top:  # Nt only
         R=root; sum2F(G_,R,nF='Nt'); R.Lt,R.Bt,R.Ct,R.Dt = [CF(nF=nF, m=1) for nF in ('Lt','Bt','Ct','Dt')]
         if gv_(R.m * (R.c/ (R.r+_r)) * ((len(G_)-1)*wL) - avcC):
@@ -421,14 +433,14 @@ def sub_G(Ft, R_, root, wTT,_r,_j):  # sub+ on Ft -> flat sub_Gs, else Ft2G: ter
 
 def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims, add re-seeding by rejected Ns?
 
-    N_ = {n for C in _C_ for n in C.N_}; term_C_ = []
+    N_ = {n for C in _C_ for n in C.N_}; term_C_ = []; rN_ = [N for G in root.N_ for N in G.N_]
     for n in N_: n._root_ = n.root_; n.root_ = []  # prior Cs in _root_
     while True:
         C_,cnt,rdn,Up,lc = [],0,0,0,0  # reform C_, update, test C rims
         for _C in _C_:
             n_,m_,M,T,R,up,c = [],[],0,0,0,0,0
             for n in set(_C.N_) | set(_C.F_) :  # re-test members, test frontier
-                if n not in root.N_: continue  # same as cluster_N?
+                if n not in rN_: continue  # same as cluster_N?
                 if n not in N_: N_.add(n); n.root_, n._root_ = [],[]
                 tt = base_comp(_C, n,_j, fder=0)[0]
                 m = val_(tt,cCw_); c += n.c
@@ -500,7 +512,7 @@ def m_func(m_, wT=wT):  # G.m / param w/o its own column
 
 def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
 
-    G = CN(root=root, wTT=wTT, Rt=R_)
+    G = CN(root=root, wTT=wTT); G.R_ = R_
     N_ = Ft[0].N_ if isinstance(Ft[0],CF) else Ft[0]
     for N in N_:
         if N.rim: N.Rt = sum2F(N.rim,root=N,nF='Rt')
