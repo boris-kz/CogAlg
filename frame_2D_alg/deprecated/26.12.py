@@ -1190,3 +1190,19 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
                 G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j),_r,_j=_j) or G_  # replaces root.Lt
     return G_ + C_ # composition flag
 
+def sub_G_astra(Ft, R_, root, _r,_j, wTT=wTT):
+    while len(N_:= Ft[0].N_) > 2:
+        Lt = Ft[1]
+        if not gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(N_)-1)*wL) - avcN): break
+        r = _r+1; G_,fin_ = [],set()
+        for ft,rim,V in fill_N_(exemplar_(N_,r),set(N_),fin_,r):
+            if not gv_(V): continue
+            if len(ft[0].N_) == len(N_):
+                Ft,R_,_r = ft,rim,r
+                break  # same membership: advance r in this loop
+            g_ = sub_G(ft,rim,root,r,_j,wTT)
+            G_ += g_; fin_.update(n for g in g_ for n in g.N_)
+        else:
+            if G_: return G_
+            break
+    return [Ft2G(Ft,root,wTT,_r,_j,R_)]
