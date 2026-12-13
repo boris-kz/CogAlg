@@ -1206,3 +1206,13 @@ def sub_G_astra(Ft, R_, root, _r,_j, wTT=wTT):
             if G_: return G_
             break
     return [Ft2G(Ft,root,wTT,_r,_j,R_)]
+
+def rim2Ft(N_):  # N_->Ft: Nt,Lt,Bt, not bound to root, + R_: +ve Ls in perimeter
+
+    n_set = set(N_); L_,B_ = [],[]  # internal match links | pLs, perimeter
+    for L in {l for n in N_ for l in n.rim}:
+        if (L.nt[0] in n_set) and (L.nt[1] in n_set):
+            if L.m > ave: L_ += [L]
+        else: B_ += [L]
+    Ft = [sum2F(F_,nF=nF,core_=N_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]
+    return Ft, [L for L in B_ if L.m > ave]
