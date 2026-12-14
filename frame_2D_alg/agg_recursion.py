@@ -132,8 +132,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # recursion root, c
             mT___(N,_j)
             if N.rim: sum2F(N.rim, N, nF='Rt')
         if fN:
-            if gv_(m * (c/r) * ((len(L_)-1)*wL) - avcN):  # CN-> flat Gs, types in terminal Gs only
-                G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j)  # flood_fill on pLs
+            G_ = sub_tile(root,N_,L_,r+1,c,_j)
         elif gv_(m * (c/r) * ((len(L_)-1)*wL) - avcC):  # CC-> hCC, !Bt->!CN?
             E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in exemplar_(N_,r+1)]  # one-hop exemplar CN
             cluster_C(root, [sum2F(list(set(N_)), root,nF='C',typ=3) for N_ in E_ if N_], r+1,_j) or []  # forms root.Ct
@@ -194,7 +193,7 @@ def comp_F(_F, F, nF, ir=0, rL=None, j=None):
     ddTT = comp_dT(_F.dTT[1],F.dTT[1],c, j+1)  # 1st der, same dLev as base_comp ddTT
     m = val_(ddTT,Fw_); r = (_F.r+F.r)/2 + ir
     dF = CF(dTT=ddTT, m=m,r=r,c=c, nF=nF, root=rL)
-    if nF in ('Nt','Dt'):  # spec, !Ct?
+    if nF in ('Nt','Dt','Ct'):  # spec, !Ct?
         if (_N_:=_F.N_) and (N_:=F.N_):  # always true?
             tt = (rL.dTT*rL.c + ddTT*c) / (rL.c+c)  # vertical comb?
             if gv_(val_(tt,Xw_) * ((rL.c+c)/r) - avX):
@@ -299,7 +298,27 @@ def exemplar_(N_,_r):  # multi-layer non-maximum suppression -> sparse clusterin
     else:  E_ = [N_[0]]; N_[0].exe=1  # no gain, no inhibition, any N can be seed
     return E_
 
-def cluster_N_rec(root, _N_, _r,_c,_j, rN_=None):  # fill -> G: sub+ at r+1 | Ft2G, then same call on Gs: higher Gs
+# draft, partly from opus
+def sub_tile(root, N_, L_, _r,_c,_j):
+    s = np.mean([l.span for l in L_])  # subtile size from mean L.span?
+    subtile_ = {}
+    for n in N_: subtile_.setdefault(tuple(n.yx//s), []).append(n)
+    N__,C__ = [],[]
+    for subtile in subtile_.values():
+        V = sum((l.m-ave)*l.c/(l.r+_r) for l in {l for n in subtile for l in n.rim} if l.nt[0] in subtile and l.nt[1] in subtile) 
+        # not sure, there's overlap here, and add span based eval?
+        if V > avcN: N__ += [subtile]
+        if V > avcC: C__ += [subtile]
+    if C__:  # CC
+        E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in exemplar_([n for n_ in C__ for n in n_],_r)]
+        cluster_C(root, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], _r,_j)
+    G_ = [g for n_ in N__ for g in cluster_N(root, sorted(n_, key=lambda n: -n.Rt.m*n.c), _r,_c,_j, rN_=n_)]
+    if len(G_) > 1:  # merge across subtiles via G rims
+        G_ = cluster_N(root, sorted(G_, key=lambda g: -g.m*g.c/g.r), _r,_c,_j, rN_=G_) + [g for g in G_ if g.root is root]
+    return G_
+
+
+def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill -> G: sub+ at r+1 | Ft2G, then same call on Gs: higher Gs
 
     rN_ = set(rN_ or root.N_); G_,free_ = [],rN_.copy()
     for N in _N_:
@@ -330,7 +349,7 @@ def cluster_N_rec(root, _N_, _r,_c,_j, rN_=None):  # fill -> G: sub+ at r+1 | Ft
         G_ = hG_ + [g for g in G_ if g.root is root]  # + unmerged
     return G_  # cross_comp resets root forks, runs CC, packs root.Nt
 
-def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill Ns -> sub_G -> top: merge terminal Gs -> CC
+def cluster_N_old(root, _N_, _r,_c,_j, rN_=None):  # fill Ns -> sub_G -> top: merge terminal Gs -> CC
 
     top = rN_ is None; rN_ = set(root.N_ if top else rN_)
     G_,free_,seed_ = [],rN_.copy(),{}
@@ -397,6 +416,7 @@ def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | list
     G.yx, G.kern, G.box = Nt.yx,Nt.kern,Nt.box
     G.span = np.hypot(*(np.array(G.box[2:])+1-G.box[:2])) /2
     for n in N_: n.root = G; add_H(Nt.H,n.H,Nt)
+    if C_:= list({C for n in N_ for C,_ in n.root_}): sum2F(C_, G, nF='Ct')  # shared
     if Lt:
         G.angl = Lt.angl = [A:= np.sum(A_:= [L.angl[0]*L.angl[1] for L in Lt.N_],axis=0),1]
         G.mang = Lt.mang = np.mean([comp_A(A,a)[0] for a in A_])
@@ -412,11 +432,11 @@ def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | list
     FV_(CoF.get(), G.dTT, G.c, G.r)
     Nt, Lt, Bt = Ft
     if gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(Nt.N_)-1)*wL) - avcN):  # eval xcomp, agg+ first?
-        if g_:= cluster_N_rec(root, exemplar_(N_,_r+1), _r+1,Lt.c,_j, Nt.N_):  # sub+
+        if g_:= cluster_N(root, exemplar_(N_,_r+1), _r+1,Lt.c,_j, Nt.N_):  # sub+
             G.Nt = sum2F(g_,G,nF='Nt')
     return G
 
-# redundant now?
+# redundant now? Yes, sub+ in Ft2G anyway
 def sub_G(Ft, R_, root, wTT,_r,_j):  # sub+ on Ft -> flat sub_Gs, else Ft2G: terminal G
 
     Nt, Lt, Bt = Ft
