@@ -114,9 +114,9 @@ def frame_blobs_root(image, rV=1, fintra=0):
         zip(y__.flatten(), x__.flatten()),
         zip(i__.flatten(), g__.flatten(), dy__.flatten(), dx__.flatten(), s__.flatten()),
     ))
-    frame = CN(box = np.array([0,0,image.shape[0],image.shape[1]]),
-               yx  = np.array([image.shape[0]//2, image.shape[1]//2]),
-               L_  = image)  # temporary
+    frame = CN(box = np.array([0,0,image.shape[1],image.shape[2]]),
+               yx  = np.array([image.shape[1]//2, image.shape[2]//2]),
+               L_  = image)  # temporary  (image shape is (params,y,x))
     flood_fill(frame, dert__)  # flood-fill 1 pixel at a time
     if fintra and frame.kern[1] > ave:
         intra_blob_root(frame)  # kernel size extension
