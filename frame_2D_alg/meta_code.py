@@ -1,5 +1,4 @@
 import numpy as np, inspect, contextvars, weakref
-from contextlib import contextmanager
 from functools import wraps
 from copy import copy, deepcopy
 import ast; from itertools import combinations
@@ -63,6 +62,7 @@ class CN(CF):  # full node|graph for xcomp, adding fork set, kern+positionals fo
     # C,N: int|ext-defined nodes, L,B: int|ext links, D: der+/ internal contrast, X: obsolete cross-fork?
     H = prop_F_('Nt','H')  # composition ( derivation levs, or Nt.H[-1] + sum Lt.H: Xt?
     def __init__(n, **kw):
+        n.E_ = kw.get('E_',[])  # elements in C, C = E_[0] if singleton, or E_ if too short to form mean?
         n.Nt,n.Bt,n.Lt,n.Ct,n.Xt,n.Rt,n.Dt = ((kw.get(f) if f in kw else CF(root=n) for f in ('Nt','Bt','Lt','Ct','Xt','Rt','Dt')))  # CN if nest
         super().__init__(**kw)
         n.kern = kw.get('kern',np.zeros(4))  # I,G,A diffs in links
@@ -359,7 +359,7 @@ def split_oF(t, oF):  # pack sub gate from gates
     if (isinstance(t,tuple) and t[0] in (ast.If,ast.IfExp) and isinstance(h:=t[1][0],tuple) and isinstance(h[0],tuple) and h[0][0]=='gv_'
         and not any(isinstance(n, (ast.Break, ast.Continue)) for n in ast.walk(t[2]))  # pending review: skip if block of code contains break or continue, not relevant in new split oF
         and oF.w * sum(get_fc(p) for p in t[1]) > ave):
-        sub = CoF(root=oF, fc=get_fc(t), body=[t], caller_={oF}); oF_.append(sub);
+        sub = CoF(root=oF, fc=get_fc(t), body=[t], caller_={oF}); oF_.append(sub)
         sub.fdef = split_fdef(sub, t, oF, f'oF{len(oF_)-1}')  # reform fdef
         nF_.append(sub.fdef); sub.nF = len(oF_)-1  # pending review: the split oFs have issues on the input and output argument
         return sub
@@ -435,9 +435,9 @@ costs = {  # types
 }
 _names = ['frame_H','cross_comp','trace_edge',  # root_, oF_[0] = frame_H, adds level per call
           'comp_N','comp_F',          # comp_: incrementally distant, nested
-          'exemplar_','cluster_N','cluster_C','cluster_P','sum2G', # clus_: incrementally fuzzy, parallel
-          'ffeedback','proj_N',                                    # fbac_: update filters) coords) funcs
-          'vect_edge']                                             # prep_
+          'exemplar_','cluster_N','cluster_C','cluster_P','Ft2G', # clus_: incrementally fuzzy, parallel
+          'ffeedback','proj_N',                                   # fbac_: update filters) coords) funcs
+          'vect_edge']                                            # prep_
 typ_= ['root_','root_','root_','comp_','comp_','clus_','clus_','clus_','clus_','clus_','fbac_','fbac_','prep_']
 nF_ = [None]*len(_names)  # FunctionDefs
 iF_ = {n: i for i,n in enumerate(_names)}  # indices name → nF, static
