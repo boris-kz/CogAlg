@@ -133,8 +133,8 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # always per tile: 
             if N.rim: sum2F(N.rim, N, nF='Rt')
         if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcC):  # CC-> hCC, !Bt->!CN?
             E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in exemplar_(N_,r+1)]  # one-hop exemplar CN
-            C_ = cluster_C(root, [sum2F(list(set(N_)), root,nF='C',typ=3) for N_ in E_ if N_],r+1,_j) or []  # forms root.Ct
-        G_ = sub_tile_(root, root.span/Lt.span, _j=_j)  # cluster_N, if dim: tile= dim_cells, N_ = splice G_s-> agg+?
+            C_ = cluster_C(root, [sum2F(list(set(N_)), root,nF='C',typ=3) for N_ in E_ if N_],r+1,_j)  #-> root.Ct
+        G_ = sub_tile_(root, root.span/Lt.span,_j=_j)  # select cluster_N / cell in root.N_, splice G_
         FV_(CoF.get(), tt,c,r)  # /lev
         if fN and (dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]):
             Dt = sum2F(dL_,root=root, nF='Dt'); Dt.r+=_r+1  # internal contrast
@@ -144,11 +144,11 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # always per tile: 
         if G_:  # or G_+C_?
             Nt = sum2F(G_,root,nF='Nt')  # _Nt->Nt.H
             if gv_(Nt.m * (Nt.c/Nt.r) * ((len(G_)-1)*wL) - avX):  # agg+: /G_,/C_?
-                G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j),_r,_j=_j) or G_  # replaces root.Lt
+                G_ = cross_comp(root, proj_L_(combinations(G_+C_, 2),_r,_j=_j),_r,_j=_j) or G_  # replaces root.Lt
     return G_ + C_ # composition flag
 
-# draft
-def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per cell, splice G_s (not bin root Gs into Ly x Lx?)
+#draft
+def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per cell, splice G_s
 
     y0,x0, yn,xn = root.box
     s = max(1, int(np.ceil(rS)))  # min 1 cell, create equal x and y cell, but different x and y size
@@ -167,6 +167,7 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
                     G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j, rN_=N_) + [n for n in N_ if n.root is root]  # + unclustered
     return G_
 
+# need to revise spec for N=C
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=None):  # _j: index in dH if spec
 
     L = CN(typ=1, nt=[_N,N], c=c,r=r,root=rL)
@@ -315,7 +316,6 @@ def exemplar_(N_,_r):  # multi-layer non-maximum suppression -> sparse clusterin
 
 def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill -> G: sub+ at r+1 | Ft2G, then same call on Gs: higher Gs
 
-    fR = 0 if _N_[0].rim else 1  # fR: _N_ is G_
     rN_ = set(rN_ or root.N_); G_,free_ = [],rN_.copy()
     for N in _N_:
         if N not in free_: continue
@@ -324,13 +324,13 @@ def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill -> G: sub+ at r+1 | Ft2G, 
             _N = max(iM_, key=iM_.get)
             if iM_.pop(_N) <= avcN: break  # the rest is weaker
             N_ += [_N]; in_.add(_N)
-            for l in (_N.R_ if fR else _N.rim):
+            for l in _N.rim:
                 for n in l.nt:
-                    while n not in free_ and n.root is not root: n = n.root  # climb to scope level (to get G during G merging?)
+                    while n not in free_ and n.root is not root: n = n.root  # climb to scope level
                     if n in free_ and n not in in_:
                         iM_[n] = iM_.get(n,0) + (l.m-ave) * l.c/(l.r+_r)
         if len(N_) == 1: continue
-        L_,B_,R_ = rim2LBR(in_,rN_,root,fR)
+        L_,B_,R_ = rim2LBR(in_,rN_)
         Ft = [sum2F(F_,nF=nF,core_=in_) if F_ else CF(nF=nF,m=1)
               for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]
         Nt,Lt,Bt = Ft
@@ -345,16 +345,12 @@ def cluster_N(root, _N_, _r,_c,_j, rN_=None):  # fill -> G: sub+ at r+1 | Ft2G, 
         G_ = hG_ + [g for g in G_ if g.root is root]  # + unmerged
     return G_  # cross_comp resets root forks, runs CC, packs root.Nt
 
-def rim2LBR(N_, rN_, root, fR):
+def rim2LBR(N_, rN_):
     L_,B_,R_ = [],[],[]  # internal match links, perimeter contrast, +ve Ls
     for L in {l for n in N_ for l in n.rim}:
-        for L in {l for n in N_ for l in (n.R_ if fR else n.rim)}:
-            _n,n = L.nt
-            while _n not in rN_ and _n.root is not root: _n = _n.root  # climb to scope level, same as in cluster_N
-            while n not in rN_ and n.root is not root: n = n.root
-            if _n in N_ and n in N_: L_ += [L]
-            elif L.m > ave and not (_n in rN_ and n in rN_): R_ += [L]
-            else: B_ += [L]
+        if L.nt[0] in N_ and L.nt[1] in N_: L_ += [L]
+        elif L.m > ave and not (L.nt[0] in rN_ and L.nt[1] in rN_): R_ += [L]
+        else: B_ += [L]
     return L_,B_,R_
 
 def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
@@ -393,7 +389,7 @@ def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | list
 
 def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims, add re-seeding by rejected Ns?
 
-    N_ = {n for C in _C_ for n in C.N_}; term_C_ = []
+    N_ = {n for C in _C_ for n in C.N_}; term_C_ =[]
     for n in N_: n._root_ = n.root_; n.root_ = []  # prior Cs in _root_
     while True:
         C_,cnt,rdn,Up,lc = [],0,0,0,0  # reform C_, update, test C rims
@@ -438,8 +434,8 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
             for n in N_: n.root_ = [rt for rt in n.root_ if rt[0] in oC_]
             sum2F(oC_, root, nF='Ct', typ=3)
             FV_(CoF.get(), *sum_vt(oC_))
-            return oC_
         for n in N_: n.root_ = []  # remove the rejected oCs
+    return oC_
 
 def cluster_P(_C_,root,_j):  # matrix mean shift: parallel centroid refine to pooled nodes, new _C_ per loop
 
@@ -468,7 +464,7 @@ def cluster_P(_C_,root,_j):  # matrix mean shift: parallel centroid refine to po
 
 def m_func(m_, wT=wT):  # G.m / param w/o its own column
     wm_ = m_ * wT
-    return (wm_.sum() - wm_) / (wT.sum() - wT)
+    return (wm_.sum()-wm_) / (wT.sum()-wT)
 
 def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None):  # c|c*m -weighted sum -> CF|CL, bound to root.nF unless fuzzy C
 
@@ -611,7 +607,7 @@ def proj_L_(pairs, r, _j=0):
 
     pL_ = []
     for _N,N in pairs:
-        if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim): continue
+        if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or N in _N.root_ or _N in N.root_: continue
         dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2
         Dec = rvM ** (rdist:= (dist:= np.hypot(*dy_dx)) / ((_N.span+N.span)/2))  # terminal decay
         dec = (1-Dec)/ -np.log(Dec)  # mean decay
@@ -733,7 +729,7 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
             if gv_(val_(ntt+ltt+btt, Trcw_) * ((nc+lc+bc)/r) - avTrc):  # wrap singletons
                 TT += ntt+ltt+btt; C += nc+lc+bc; R += r*(nc+lc+bc)  # add Bt from neg Ls per PP?
                 Ft = [sum2F(F_,nF=nF,core_=n_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((n_,l_,b_),('Nt','Lt','Bt'))]
-                G_+= [Ft2G(Ft,[],root, ttTrc,r,0)]  # edge G sub+?
+                G_+= Ft2G(Ft,[],root, ttTrc,r,0)  # edge G sub+?
             else:
                 for N in n_: N.root=root
     if val_(TT,root.wTT[0]*Trcw_) * (C/(r+1)) * ((len(G_)-1)*wL) > avTrc:
