@@ -48,7 +48,6 @@ class CF(CBase):  # clustering fork: rim, Nt,Ct, Bt,Lt: ext|int- defined nodes, 
         f.wTT = kw.get('wTT',copy(wTT))  # mean wTT = 1?
         f.typ = kw.get('typ',3)  # blocks sub_comp
         f.root = kw.get('root',None)  # convert to list in typ oFs?
-        f.root_ = kw.get('root_', [])  # [[C,m,d]...] per root centroid, add in cluster_C only?
     def __bool__(f): return bool(f.c)  # N_ may be empty?
 
 def prop_F_(F, attr='N_'):  # factory function to get and update top-composition fork.N_|H
@@ -62,7 +61,6 @@ class CN(CF):  # full node|graph for xcomp, adding fork set, kern+positionals fo
     # C,N: int|ext-defined nodes, L,B: int|ext links, D: der+/ internal contrast, X: obsolete cross-fork?
     H = prop_F_('Nt','H')  # composition ( derivation levs, or Nt.H[-1] + sum Lt.H: Xt?
     def __init__(n, **kw):
-        n.E_ = kw.get('E_',[])  # elements in C, C = E_[0] if singleton, or E_ if too short to form mean?
         n.Nt,n.Bt,n.Lt,n.Ct,n.Xt,n.Rt,n.Dt = ((kw.get(f) if f in kw else CF(root=n) for f in ('Nt','Bt','Lt','Ct','Xt','Rt','Dt')))  # CN if nest
         super().__init__(**kw)
         n.kern = kw.get('kern',np.zeros(4))  # I,G,A diffs in links
@@ -71,9 +69,12 @@ class CN(CF):  # full node|graph for xcomp, adding fork set, kern+positionals fo
         n.mang = kw.get('mang',1) # ave match of angles in L_, =1 in links
         n.box  = kw.get('box',np.array([np.inf, np.inf, -np.inf, -np.inf]))  # y0, x0, yn, xn
         n.rim  = kw.get('rim',[])  # comp PPs and Ls
-        n.yx   = kw.get('yx', np.zeros(2))  # mean nodet? comp box is not meaningful?
-        n.nt   = kw.get('nt', [])  # links only: if nt
-        n.M    = kw.get('M', 0)  # projected match integral, links only? add rT?
+        n.yx = kw.get('yx', np.zeros(2))  # mean nodet? comp box is not meaningful?
+        n.nt = kw.get('nt', [])  # links only: if nt
+        n.M  = kw.get('M', 0)  # projected match integral, links only? add rT?
+        n.m_ = kw.get('m_',[])  # C m / element:
+        n.E_ = kw.get('E_',[])  # elements in C if >1, reciprocal to root_:
+        n.root_ = kw.get('root_',[])  # [[C,m,d]...] per root centroid, add in cluster_C
         n.exe = kw.get('exe',0)  # exemplar, temporary
         n.typ = kw.get('typ',2)  # full comp, 1/L, 3/C
         # ftree: list =z([[]])  # indices in all layers(forks, if no fback merge, G.fback_=[] # node fb buffer, n in fb[-1]
