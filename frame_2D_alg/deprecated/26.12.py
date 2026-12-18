@@ -1218,3 +1218,55 @@ def rim2Ft(N_):  # N_->Ft: Nt,Lt,Bt, not bound to root, + R_: +ve Ls in perimete
         else: B_ += [L]
     Ft = [sum2F(F_,nF=nF,core_=N_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]
     return Ft, [L for L in B_ if L.m > ave]
+
+def val__(TT, wT=wT, fd=0, j=0):  # multi-variate rel match, + rel |d| if fd: contrast | paD
+
+    m = TT[0] @ wT / wT.sum()
+    if fd:
+        ad_ = np.abs(TT[1]); avad_ = avad__[j] + avad__[j+1]  # TT[1] = d+dd
+        d = (ad_ / (avad_+ad_)) @ wT / wT.sum()  # complement of massless m, in 0:1
+        return m, d
+    return m
+
+def rim2LBR(N_):
+    L_,B_,R_ = [],[],[]  # internal match links, perimeter contrast, +ve Ls
+    for L in {l for n in N_ for l in n.rim}:
+        if L.nt[0] in N_ and L.nt[1] in N_: L_ += [L]
+        elif L.m > ave: R_ += [L]
+        else: B_ += [L]
+    return L_,B_,R_
+
+def cross_comp1(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
+
+    L_,N_,G_,C_ = [],[],[],root.C_
+    for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
+        if _N != N:  # CN in frame_H,spec, may be CC in agg+?
+            N_ += [_N,N]  # all linked
+            if fall or pLM > avN * (_r+lr):  # additive M: proj m*c, sum/span, * global correction rate
+                L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0],pLM=pLM)]
+            elif not dF:  # += prelink
+                m = val_(pTT,Nw_); _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
+                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2,M=pLM)]
+                if m>ave: N.rim+=[pL]; _N.rim+=[pL]  # no -pLs in B_: decay is expected
+    if L_:
+        Lt = sum2F(L_,None if dF else root,nF='Lt')
+        if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
+        for N in (N_:=list(set(N_))):
+            mT___(N,_j)
+            if N.rim: sum2F(N.rim, N, nF='Rt')
+        root.M =Lt.M; m,tt,c,r = Lt.m,Lt.dTT,Lt.c,Lt.r; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN?
+        if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):  # CN, global or sub-tile
+            G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
+        if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC-> hCC, !Bt->!CN?
+            E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in E_]  # one-hop CN
+            G_+= cluster_C(root, [sum2F(list(set(N_)), root,nF='C',typ=3) for N_ in E_ if N_], r+1,_j)
+        FV_(CoF.get(), tt,c,r)  # /lev
+        if dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]:
+            Dt = sum2F(dL_,root=root, nF='Dt'); Dt.r+=_r+1  # internal contrast
+            if gv_(-Dt.m * (Dt.c/Dt.r) * ((len(dL_)-1)*wL) - avX):  # der+
+                cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
+            if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
+        if G_:
+            if gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # agg+, root updated in CN and CC
+                G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j), _r,_j=_j) or G_  # replaces root.Lt
+    return G_ # composition flag
