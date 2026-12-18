@@ -72,16 +72,6 @@ def mT___(N, _j):  # per comparand: |params| per dLev vs its G.m without that pa
 
 def val_(TT, wT=wT): return TT[0] @ wT / wT.sum()  # multi-variate rel match for membership, diff for boundary, in -1:1
 
-# draft replacement:
-def val__(TT, wT=wT, fd=0, j=0):  # multi-variate rel match, + rel |d| if fd: contrast | paD
-
-    m = TT[0] @ wT / wT.sum()
-    if fd:
-        ad_ = np.abs(TT[1]); avad_ = avad__[j] + avad__[j+1]  # TT[1] = d+dd
-        d = (ad_ / (avad_+ad_)) @ wT / wT.sum()  # complement of massless m, in 0:1
-        return m, d
-    return m
-
 def sum_vt(N_, fr=0, fm=0, wTT=wTT):  # c-weighted mean dTT,r of CN|CF list, + m if fm
 
     C = sum(n.c for n in N_); R = 0; TT = np.zeros((2,8))
@@ -122,18 +112,18 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 - feedback filter updates 
 '''
 
-def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # always per tile: recursion root, compared nodes are objects if fN else types
+def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
     L_,N_,G_,C_ = [],[],[],root.C_
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
-        if _N != N:  # CN in frame_H, spec; else CC?
-            N_ += [_N,N]; m = val_(pTT,Nw_)
-            if fall or pLM > avN * (_r+lr):  # projected sum m*c x span
+        if _N != N:  # CN in frame_H,spec, may be CC in agg+?
+            N_ += [_N,N]  # all linked
+            if fall or pLM > avN * (_r+lr):  # additive M: proj m*c, sum/span, * global correction rate
                 L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0],pLM=pLM)]
             elif not dF:  # += prelink
-                _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                L_+= [pL:=CN(typ=-1,nt=[_N,N],dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2,M=pLM)]
-                if m > ave: N.rim+=[pL]; _N.rim+=[pL]  # +ve only
+                m = val_(pTT,Nw_); _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
+                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2,M=pLM)]
+                if m>ave: N.rim+=[pL]; _N.rim+=[pL]  # no -pLs in B_: decay is expected
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
         if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
@@ -141,22 +131,21 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, fN=1, _j=0):  # always per tile: 
             mT___(N,_j)
             if N.rim: sum2F(N.rim, N, nF='Rt')
         root.M =Lt.M; m,tt,c,r = Lt.m,Lt.dTT,Lt.c,Lt.r; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN?
-        if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):  # CN, global or subtile
+        if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):  # CN, global or sub-tile
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
         if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC-> hCC, !Bt->!CN?
             E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in E_]  # one-hop CN
-            C_ = cluster_C(root, [sum2F(list(set(N_)), root,nF='C',typ=3) for N_ in E_ if N_], r+1,_j)
+            G_+= cluster_C(root, [sum2F(list(set(N_)), root,nF='C',typ=3) for N_ in E_ if N_], r+1,_j)
         FV_(CoF.get(), tt,c,r)  # /lev
-        if fN and (dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]):
+        if dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]:
             Dt = sum2F(dL_,root=root, nF='Dt'); Dt.r+=_r+1  # internal contrast
             if gv_(-Dt.m * (Dt.c/Dt.r) * ((len(dL_)-1)*wL) - avX):  # der+
                 cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
-        if G_:  # or G_+C_?
-            Nt = sum2F(G_,root,nF='Nt')  # _Nt->Nt.H
-            if gv_(Nt.m * (Nt.c/Nt.r) * ((len(G_)-1)*wL) - avX):  # agg+: /G_,/C_?
-                G_ = cross_comp(root, proj_L_(combinations(G_+C_, 2),_r,_j=_j),_r,_j=_j) or G_  # replaces root.Lt
-    return G_ + C_ # composition flag
+        if G_:
+            if gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # agg+, root updated in CN and CC
+                G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j), _r,_j=_j) or G_  # replaces root.Lt
+    return G_ # composition flag
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=None):  # _j: index in dH if spec
 
@@ -308,16 +297,6 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
                     G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]
     return G_
-def rim2LBR(N_):
-    L_,B_,R_ = [],[],[]  # internal match links, perimeter contrast, +ve Ls
-    if any(n.rim for n in N_):
-        for L in {l for n in N_ for l in n.rim}:
-            if L.nt[0] in N_ and L.nt[1] in N_: L_ += [L]
-            elif L.m > ave: R_ += [L]
-            else: B_ += [L]
-    else:  # G has empty rim
-        for g in N_: L_ += g.L_; B_ += g.B_
-    return L_,B_,R_
 
 def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
 
@@ -348,9 +327,8 @@ def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | list
     G.mt_ = (nm_*Nt.c *N_dec + lm_*Lt.c) / (Nt.c+Lt.c) * bm_  # G.m w/o own param
     FV_(CoF.get(), G.dTT, G.c, G.r)
     Nt,Lt,Bt = Ft
-    if Lt and gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(Nt.N_)-1)*wL) - avcN):  # eval xcomp, agg+ first? 
-        if (g_ := cluster_N(G, exemplar_(N_,_r+1),_r+1,Lt.c,_j)): G.Nt = sum2F(g_,G,nF='Nt')  # nested sub+     
-        return g_
+    if Lt and gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(Nt.N_)-1)*wL) - avcN):  # eval xcomp, agg+ first?
+        cluster_N(G, exemplar_(N_,_r+1),_r+1,Lt.c,_j)  # nested sub+
     return G
 
 def exemplar_(N_,_r):  # multi-layer non-maximum suppression -> sparse clustering seeds = rim-medoids
@@ -370,47 +348,50 @@ def exemplar_(N_,_r):  # multi-layer non-maximum suppression -> sparse clusterin
     else:  E_ = [N_[0]]; N_[0].exe=1  # no gain, no inhibition, any N can be seed
     return E_
 
-def cluster_N(root, _N_, _r,_c,_j):  # fill -> G: sub+ at r+1 | Ft2G, then same call on Gs: higher Gs
+def cluster_N(root, _N_, _r,_c,_j):  # fill -> G: sub+ at r+1 | Ft2G, G_ is empty if no Gs formed
 
-    G_,free_ = [],root.N_
+    def top(n):  # climb to scope level, None if out of scope
+        while n and n not in g_ and n.root is not root: n = n.root
+        return n
+    G_, g_ = [],set(root.N_)  # g_: unclustered scope, local
     for N in _N_:
-        if N not in free_: continue
+        if N not in g_: continue
         N_,in_,iM_ = [],set(),{N: np.inf}  # net match to N_ per frontier node
         while iM_:
             _N = max(iM_, key=iM_.get)
             if iM_.pop(_N) <= avcN: break  # the rest is weaker
             N_ += [_N]; in_.add(_N)
-            for l in (_N.rim if any(n.rim for n in _N_) else _N.R_):  # empty Gs' rim , but not for Ns
+            for l in _N.rim:
                 for n in l.nt:
-                    while n not in free_ and n.root is not root: n = n.root  # climb to scope level
-                    if n in free_ and n not in in_:
-                        iM_[n] = iM_.get(n,0) + (l.m-ave) * l.c/(l.r+_r)
+                    n = top(n)
+                    if n in g_ and n not in in_: iM_[n] = iM_.get(n,0) + (l.m-ave) * l.c/(l.r+_r)
         if len(N_) == 1: continue
-        L_,B_,R_ = rim2LBR(in_)
-        Ft = [sum2F(F_,nF=nF,core_=in_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]
-        Nt,Lt,Bt = Ft
+        L_,B_,R_ = [],[],[]  # internal links, perimeter contrast, +ve external Ls
+        for L in {l for n in N_ for l in n.rim}:
+            if all(top(n) in in_ for n in L.nt): L_ += [L]
+            elif L.m > ave: R_ += [L]
+            else: B_ += [L]
+        Nt,Lt,Bt = [sum2F(F_,nF=nF,core_=in_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]
         c = Nt.c+Lt.c; r = (Nt.r*Nt.c +Lt.r*Lt.c) /c
         rdec = rvM ** (Lt.span/ Nt.span)
         m = (Nt.m*Nt.c*rdec + Lt.m*Lt.c) / c * Bt.m
         if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
-            G_ += [Ft2G(Ft, R_,root,ttcN,_r+1,_j)]  # sub+ eval
-            free_ -= in_
-    if len(G_) > 1:  # continue via G rims: merge Gs into higher Gs, not unpacked
-        hG_ = cluster_N(root, sorted(G_, key=lambda g: -g.m*g.c/g.r), _r,_c,_j)
-        G_ = hG_ + [g for g in G_ if g.root is root]  # + unmerged
-    return G_  # cross_comp resets root forks, runs CC, packs root.Nt
+            G_ += [Ft2G([Nt,Lt,Bt], R_,root,ttcN,_r+1,_j)]  # sub+ eval
+            g_ -= in_
+    if G_: G_ += list(g_); root.Nt = sum2F(G_, root, nF='Nt')  # _Nt->Nt.H, mixed composition orders
+    return G_
 
 def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims, add re-seeding by rejected Ns?
 
-    N_ = {n for C in _C_ for n in C.N_}; term_C_ =[]
+    N_ = {n for C in _C_ for n in C.E_}; term_C_ =[]
     for n in N_: n._root_ = n.root_; n.root_ = []  # prior Cs in _root_
     while True:
         C_,cnt,rdn,Up,lc = [],0,0,0,0  # reform C_, update, test C rims
         for _C in _C_:
             n_,m_,M,T,R,up,c = [],[],0,0,0,0,0
-            for n in set(_C.E_) | set(_C.F_) :  # re-test members, test frontier
+            for n in set(_C.E_) | set(_C.F_):  # members + frontier
                 if n not in root.N_: continue  # same as cluster_N?
-                if n not in N_: N_.add(n); n.root_, n._root_ = [],[]
+                if n not in N_: N_.add(n); n.root_,n._root_ = [],[]
                 tt = base_comp(_C, n,_j, fder=0)[0]
                 m = val_(tt,cCw_); c += n.c
                 _m = next(((rt[1]) for rt in n._root_ if rt[0] is _C), 0)  # prior membership
@@ -421,7 +402,7 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
                 r = _r + R/T
                 if M * _C.m * (c/(_C.r+r)) * (((L:=len(n_))-1)*wL) > avcC:
                     C = sum2F(n_, root, m_, nF='C', typ=3)  #-> n.root_, C.F_: next frontier
-                    if fC := n_[0].typ==3 and sum(m_) > avcC: C.N_ = C.E_ = list({n for c in n_ for n in c.N_})  # fuse member Cs, else nest
+                    if fC := n_[0].typ==3 and sum(m_) > avcC: C.E_ = list({n for c in n_ for n in c.N_})  # fuse member Cs, else nest
                     if fC or up * (c*wcC/ (r*ccC)) * ((L-1)*wL) > avd:
                         C_ += [C]; Up += up; lc += c  # active Cs change, fused C is refit
                     else: term_C_ += [C]  # converged C
@@ -429,9 +410,9 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
         r = _r + rdn / (cnt or eps)
         oC_ = term_C_+ C_
         if C_ and Up * (lc*wcC / (r*ccC)) > avd:
-            uN_ = {n for C in oC_ for n in C.N_}
-            totL= len(uN_) * len(oC_); mL = sum(m > ave for C in oC_ for n,m in zip(C.N_,C.m_) if n in uN_)
-            olp = (mL - len(uN_))/ ((totL-len(uN_)) or eps)  # 0 if disjoint, 1 if all Ns in all Cs
+            uN_ = {n for C in oC_ for n in C.E_}
+            totL= len(uN_) * len(oC_); mL = sum(m>ave for C in oC_ for n,m in zip(C.E_,C.m_) if n in uN_)
+            olp = (mL - len(uN_))/ ((totL-len(uN_)) or eps)  # 0: disjoint, 1: fully fuzzy
             if gv_(olp * (lc/r) * ((len(oC_)-1)*wL) - avcP):
                 oC_ = cluster_P(oC_,root,_j); break
             else:
@@ -440,19 +421,16 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
         else: break
     if oC_:
         for C in oC_:
-            for N, m in zip(C.N_, C.m_):
+            for N, m in zip(C.E_, C.m_):
                 if N.m > m: C.r += 1/len(C.N_)  # xr: cross-fork redundancy
                 else: N.r += 1/len(oC_)
         if oC_ := [C for C in oC_ if C.m * (C.c/C.r) > avcC]:  # -> xcomp med_N_ or G_
             for C in oC_:
-                for n,m in zip(C.N_, C.m_): n.root_ += [[C,m]]
-            sum2F(oC_, root, nF='Ct', typ=3)
-            L_, B_ = [], []
-            if E_ := {e for C in oC_ for e in C.E_} : # C elements
-                B_ = list({B for e in E_ for B in e.B_})
-                L_ = list({L for e in E_ for L in e.L_})             
-            root.Ct = Ft2G((oC_,L_,B_), root=root, wTT=ttcC, _r=r, _j=_j)  # not sure
-            FV_(CoF.get(), *sum_vt(oC_))  
+                for n,m in zip(C.E_,C.m_): n.root_ += [[C,m]]
+            E_= {e for C in oC_ for e in C.E_}
+            L_= list({L for e in E_ for L in e.L_}); B_= list({B for e in E_ for B in e.B_})
+            root.Ct = Ft2G((oC_, L_, B_), root=root, wTT=ttcC, _r=r, _j=_j)  # skip sub+?
+            FV_(CoF.get(), *sum_vt(oC_))
     return oC_
 
 def cluster_P(_C_,root,_j):  # matrix mean shift: parallel centroid refine to pooled nodes, new _C_ per loop
@@ -493,7 +471,6 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None):  # c|c*m -w
     if nF=='Bt' and core_:  # orient ds outward
         TT[1]= (w_* [1 if L.nt[0] in core_ else -1 for L in N_]) @ [L.dTT[1] for L in N_]
     F = (CN if (geo:= hasattr(N,'yx')) else CF)(dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ); F.N_ = list(N_)
-    if nF=='C' and len(N_)>1: F.E_ = [N.root for N in N_]
     if nF == 'Lt': F.M = sum(L.M for L in N_)
     if geo:  # links and higher
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
@@ -633,9 +610,8 @@ def proj_L_(pairs, r, _j=0):
         TT = np.mean([(n.Rt if n.Rt.c else n).dTT for n in (_N,N)], axis=0)  # ext|int proj mean
         if N.nt: TT[0] = abs(TT[1]) - avd  # project contrast in der+?
         tTT = np.array([TT[0]*Dec,TT[1]])  # terminal dTT
-        # add pvD: projected deviation, from val_(TT)?
-        if (pM:= val_(TT,Nw_) *dec *rdist *(lc/(lr+r))) > avPrj:  # gap integral, replace estimate:
-            _tt,_mt,_c = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec / N
+        if (pM:= val_(TT,Nw_) *dec *rdist *(lc/(lr+r))) > avPrj:  # gap integral, max @ marginal cert, refine estimate:
+            _tt,_mt,_c = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
             tt, mt, c = proj_N(N,dist, dy_dx, r,N.c,_j)
             pM = val_([(mt*c +_mt*_c) /(C:=_c+c)], Nw_) * rdist * lc
             tTT = (tt*c +_tt*_c) / C
