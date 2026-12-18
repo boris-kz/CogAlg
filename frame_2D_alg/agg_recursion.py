@@ -114,7 +114,7 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 
 def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
-    L_,N_,G_,C_ = [],[],[],root.C_
+    L_,N_,G_ = [],[],[]
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
         if _N != N:  # CN in frame_H,spec, may be CC in agg+?
             N_ += [_N,N]  # all linked
@@ -142,6 +142,25 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             if gv_(-Dt.m * (Dt.c/Dt.r) * ((len(dL_)-1)*wL) - avX):  # der+
                 cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
+       
+        '''
+        for G in G_:
+             if G in N_: continue  # leftover, typed in CC
+             if c_:= list({C for n in G.N_ for C,_ in n.root_}): sum2F(c_, G, nF='Ct')  # moved from Ft2G
+             for C in C_:
+                 if C in G.C_: continue  # shared nodes
+                 cm = val_(base_comp(C,G.Nt,_j,fder=0)[0], cCw_)  # same order: C vs G.Nt
+                 if cm * (G.c/G.r) > avcC: G.root_ += [[C,cm]]  # type assignment, not a link
+         if C_:
+             Ct = root.Ct  # formed in cluster_C
+             if gv_(Ct.m * (Ct.c/Ct.r) * ((len(C_)-1)*wL) - avX):  # type agg+, in Ct
+                 C_ = cross_comp(F2N(Ct), proj_L_(combinations(C_,2),_r,_j), _r,_j=_j) or C_
+         if G_:
+             if gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # object agg+, root updated in CN
+                 pair_ = [(_G,G) for _G,G in combinations(G_,2) if _G not in N_ or G not in N_]  # skip leftover pairs
+                 G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replaces root.Lt
+       ''' 
+        
         if G_:
             if gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # agg+, root updated in CN and CC
                 G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j), _r,_j=_j) or G_  # replaces root.Lt
@@ -295,12 +314,12 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
             if L_:
                 m,_,c,r = sum_vt(L_,fm=1)
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
-                    G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]
+                    G_ += cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]  # from all cells?
     return G_
 
-def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
+def Ft2G(Ft,root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
 
-    G = CN(root=root, wTT=wTT); G.R_ = R_
+    G = CN(root=root, wTT=wTT)
     N_ = Ft[0].N_ if isinstance(Ft[0],CF) else Ft[0]
     for N in N_:
         if N.rim: N.Rt = sum2F(N.rim,root=N,nF='Rt')
@@ -363,20 +382,18 @@ def cluster_N(root, _N_, _r,_c,_j):  # fill -> G: sub+ at r+1 | Ft2G, G_ is empt
             N_ += [_N]; in_.add(_N)
             for l in _N.rim:
                 for n in l.nt:
-                    n = top(n)
                     if n in g_ and n not in in_: iM_[n] = iM_.get(n,0) + (l.m-ave) * l.c/(l.r+_r)
         if len(N_) == 1: continue
-        L_,B_,R_ = [],[],[]  # internal links, perimeter contrast, +ve external Ls
+        L_,B_ = [],[]  # internal links, perimeter contrast, +ve external Ls
         for L in {l for n in N_ for l in n.rim}:
-            if all(top(n) in in_ for n in L.nt): L_ += [L]
-            elif L.m > ave: R_ += [L]
+            if L.nt[0] in in_ and L.nt[1] in in_: L_ += [L]
             else: B_ += [L]
         Nt,Lt,Bt = [sum2F(F_,nF=nF,core_=in_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((N_,L_,B_),('Nt','Lt','Bt'))]
         c = Nt.c+Lt.c; r = (Nt.r*Nt.c +Lt.r*Lt.c) /c
         rdec = rvM ** (Lt.span/ Nt.span)
         m = (Nt.m*Nt.c*rdec + Lt.m*Lt.c) / c * Bt.m
         if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
-            G_ += [Ft2G([Nt,Lt,Bt], R_,root,ttcN,_r+1,_j)]  # sub+ eval
+            G_ += [Ft2G([Nt,Lt,Bt], root,ttcN,_r+1,_j)]  # sub+ eval
             g_ -= in_
     if G_: G_ += list(g_); root.Nt = sum2F(G_, root, nF='Nt')  # _Nt->Nt.H, mixed composition orders
     return G_
@@ -402,7 +419,7 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
                 r = _r + R/T
                 if M * _C.m * (c/(_C.r+r)) * (((L:=len(n_))-1)*wL) > avcC:
                     C = sum2F(n_, root, m_, nF='C', typ=3)  #-> n.root_, C.F_: next frontier
-                    if fC := n_[0].typ==3 and sum(m_) > avcC: C.E_ = list({n for c in n_ for n in c.N_})  # fuse member Cs, else nest
+                    if fC := n_[0].typ==3 and sum(m_) > avcC: C.E_ = list({E for c in n_ for E in c.E_})  # fuse member Cs, else nest
                     if fC or up * (c*wcC/ (r*ccC)) * ((L-1)*wL) > avd:
                         C_ += [C]; Up += up; lc += c  # active Cs change, fused C is refit
                     else: term_C_ += [C]  # converged C
@@ -471,6 +488,9 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None):  # c|c*m -w
     if nF=='Bt' and core_:  # orient ds outward
         TT[1]= (w_* [1 if L.nt[0] in core_ else -1 for L in N_]) @ [L.dTT[1] for L in N_]
     F = (CN if (geo:= hasattr(N,'yx')) else CF)(dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ); F.N_ = list(N_)
+    if nF=='C': 
+        F.E_ = list(N_) 
+        F.N_ = [n for e in F.E_ for n in e.N_]  # C.N_ is concat E_ N_s?
     if nF == 'Lt': F.M = sum(L.M for L in N_)
     if geo:  # links and higher
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
@@ -725,7 +745,7 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
             if gv_(val_(ntt+ltt+btt, Trcw_) * ((nc+lc+bc)/r) - avTrc):  # wrap singletons
                 TT += ntt+ltt+btt; C += nc+lc+bc; R += r*(nc+lc+bc)  # add Bt from neg Ls per PP?
                 Ft = [sum2F(F_,nF=nF,core_=n_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((n_,l_,b_),('Nt','Lt','Bt'))]
-                G_+= Ft2G(Ft,[],root, ttTrc,r,0)  # edge G sub+?
+                G_+= [Ft2G(Ft,root, ttTrc,r,0)]  # edge G sub+?
             else:
                 for N in n_: N.root=root
     if val_(TT,root.wTT[0]*Trcw_) * (C/(r+1)) * ((len(G_)-1)*wL) > avTrc:
@@ -776,7 +796,7 @@ def vect_edge(T, iY,iX,Ly,Lx, rV=1):  # T=tile, PP_ cross_comp and floodfill to 
                     C += c  # after c adds new value from trace_edge
     if G_:
         FV_(CoF.get(), TT, C,1)
-        return Ft2G((G_,[],[]),[],T,ttVct,R)  # return sub-PPs?
+        return Ft2G((G_,[],[]),T,ttVct,R)  # return sub-PPs?
 
 def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
