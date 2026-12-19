@@ -114,7 +114,7 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 
 def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
-    L_,N_,G_,C_ = [],[],[],[]
+    L_,N_,G_ = [],[],[]
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
         if _N != N:  # CN | CC in agg+
             N_ += [_N,N]  # all linked
@@ -135,7 +135,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
         if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC on base N_
             E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in E_]  # one-hop CN
-            C_ = cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
+            cluster_C(root, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
             for G in G_:  # G_/C_ overlap filter in proj_L_
                 if G not in N_ and (c_:= list({C for n in G.N_ for C,_ in n.root_})): sum2F(c_, G, nF='Ct')
         FV_(CoF.get(), tt,c,r)  # /lev
@@ -298,6 +298,10 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
                 m,_,c,r = sum_vt(L_,fm=1)
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
                     G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]
+    if G_:
+        R_ = {L for G in G_ for L in G.R_}
+        G_ = fuse_G_(root, G_, R_, root.Lt.r,_j)
+        root.Nt = sum2F(G_, root, nF='Nt')
     return G_
 
 def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
@@ -478,6 +482,7 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None):  # c|c*m -w
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
         F.box = reduce(extend_box, [n.box for n in N_ if hasattr(n,'box')], np.array([np.inf,np.inf,-np.inf,-np.inf]))
     if fC:  # centroid
+        F.E_ = list(N_)
         F.m = F.w = c_@m_ /C; F.m_ = m_; F.c_ = c_  # m: c-weighted mean membership
         for n,m in zip(N_,m_): n.root_ += [[F,m]]
     elif nF=='Bt':
@@ -605,7 +610,16 @@ def proj_L_(pairs, r, _j=0):
 
     pL_ = []
     for _N,N in pairs:
-        if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or N in _N.root_ or _N in N.root_: continue
+        # check all nested?
+        '''
+        for n in (_N,N):
+            if n not in n__:
+                n_ = _n_ = {n}
+                while _n_: _n_ = {e for _n in _n_ for e in _n.N_+_n.E_} - n_; n_ = n_ | _n_  # flatten to all depths
+                n__[n] = n_
+        if len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or n__[N] & n__[_N]: continue 
+        '''
+        if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or set(N.E_) & set(_N.E_) or any(rt[0] is N for rt in _N.root_) or any(rt[0] is _N for rt in N.root_): continue 
         dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2
         Dec = rvM ** (rdist:= (dist:= np.hypot(*dy_dx)) / ((_N.span+N.span)/2))  # terminal decay
         dec = (1-Dec)/ -np.log(Dec)  # mean decay
@@ -727,7 +741,7 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
             if gv_(val_(ntt+ltt+btt, Trcw_) * ((nc+lc+bc)/r) - avTrc):  # wrap singletons
                 TT += ntt+ltt+btt; C += nc+lc+bc; R += r*(nc+lc+bc)  # add Bt from neg Ls per PP?
                 Ft = [sum2F(F_,nF=nF,core_=n_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((n_,l_,b_),('Nt','Lt','Bt'))]
-                G_+= Ft2G(Ft,[],root, ttTrc,r,0)  # edge G sub+?
+                G_+= [Ft2G(Ft,[],root, ttTrc,r,0)]  # edge G sub+?
             else:
                 for N in n_: N.root=root
     if val_(TT,root.wTT[0]*Trcw_) * (C/(r+1)) * ((len(G_)-1)*wL) > avTrc:
@@ -788,10 +802,13 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
         cy,cx = int(_iy/Ly), int(_ix/Lx)  # seed is the center of frame
         PV__ = np.zeros([Ly,Lx])  # projected value map
         frame[cy,cx] = T; T_=[]; __T_=[(T,cy,cx)]  # output, eval wave
+        tL_ =set()
         while __T_:
             _T_ = []  # next wave
             for _T, y,x in __T_:  # last wave
                 if gv_(val_(_T.dTT,_T.wTT[0]*Frmw_) * (_T.c/_T.r) - avFrm):
+                    for yy,xx in ((y-1,x),(y+1,x),(y,x-1),(y,x+1)):
+                        if 0<=yy<Ly and 0<=xx<Lx and (t:=frame[yy,xx]) in T_: tL_.add((_T,t))
                     T_ += [_T]; dy,dx = _T.box[2:] -_T.box[:2]
                     pTT,_,pc = proj_N(_T, np.hypot(dy,dx), np.array([dy,dx]), elev,_T.c)
                     if gv_(val_(pTT,Frmw_) * (pc/_T.r) - avFrm):  # +ve, no proj certainty
@@ -801,14 +818,14 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
                             if gv_(PV__[_y,_x] - avFrm):  # accumulated from all adjacent tiles
                                 iy = _y**elev; ix = _x**elev
                                 if T := frame_H(image, iy,ix, Y,X, rV, max_elev=elev+1):  # agg+: incr to the current level
-                                    _T_+= [(T,_y,_x)]; frame[_y,_x]=T
+                                    _T_+= [(T,_y,_x)]; frame[_y,_x]=T; tL_.add((_T,t))  # this may miss some, or we only need the direct one
                                 else: frame[_y,_x] = 0
             __T_ = _T_
         if T_:
             TT,C,R = sum_vt(T_, wTT=Frmw_); R += elev
             if val_(TT,Frmw_)*C > avFrm*R:
-                return T_,C,R
-        return [],0,0
+                return T_,tL_,C,R
+        return [],[],0,0
     Fr, aH, oH = [],[],[]; aTT=oTT=np.zeros((2,8)); global ave,avd  # regime refs across levs / ffeedback
     T = vect_edge( frame_blobs_root( comp_pixel( image[iY:iY+Ly**elev, iX:iX+Lx**elev]), rV), iY,iX,Ly,Lx, rV)  # base process
     while T and elev < max_elev:
@@ -824,10 +841,11 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
                     dy_dx = _N.yx-N.yx; dist = np.hypot(*dy_dx)
                     if dist < _N.span+N.span:
                         l_ += [comp_N(_N,N, (_N.r+N.r)/2, min(_N.c,N.c), A=dy_dx,span=dist)]
+                # why we need this L? This create another layer of nsting? Each L in L_ is a CF (summarizing l_) rather than link
                 if l_: L = sum2F(l_,typ=1); L.nt = [_t,t]; L.angl = [_t.yx-t.yx, np.sign(L.dTT[1] @ ttN[1])]; L_ += [L]
             if L_:
                 fuse_C_(Fr, [C for t in tile_ for C in t.C_], L_, r,0)
-                fuse_G_(Fr, L_,r,0); m,_,c,r = sum_vt(Fr.N_,fm=1)  # merge Gs and Cs cut by seams, before G xcomp
+                fuse_G_(Fr, Fr.N_, L_,r,0); m,_,c,r = sum_vt(Fr.N_,fm=1)  # merge Gs and Cs cut by seams, before G xcomp
             if gv_(m * (c/(r+1)) - avX):  # xcomp unpacked tiles
                 if cross_comp(Fr, proj_L_(combinations(Fr.N_,2), r),r) and elev and ffb:  # ffb=1 in main, no ffeedback in side tiles
                     Fr,aTT,oTT,aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH
@@ -856,13 +874,21 @@ def fuse_C_(root, C_, tL_, _r,_j):
         fC_ += [sum2F(n_, root, m_, nF='C', typ=3)]
     sum2F(fC_, root, nF='Ct')
     return fC_
-def fuse_G_(root, rL_,_r,_j):  # flat merge of root Gs by summed R_: +ve Ls between them in seams of root.L_, transitive
 
+def fuse_G_(root, G_, rL_,_r,_j):  # flat merge of root Gs by summed R_: +ve Ls between them in seams of root.L_, transitive
+
+    def top(n, g_):
+        while n and n is not root and n not in g_: n = n.root
+        return n if n in g_ else None
+
+    g_ = {G:[G] for G in G_}   # merge group per G, shared
     V_ = {}  # R_ value per G pair
-    for L in (l for tL in rL_ for l in tL.N_ if l.m > ave):
-        k = frozenset(n.root for n in L.nt)
+    for L in set(rL_):
+        if L.m <= ave: continue
+        _G,G = [top(n,g_) for n in L.nt]
+        if _G is None or G is None or _G is G: continue
+        k = frozenset((_G,G))
         V_[k] = V_.get(k,0) + (L.m-ave) * L.c/(L.r+_r)
-    g_ = {G:[G] for G in root.N_}  # merge group per G, shared
     for _G,G in (k for k,V in V_.items() if V > avcN):
         if g_[_G] is not g_[G]:
             g_[_G] += g_[G]
