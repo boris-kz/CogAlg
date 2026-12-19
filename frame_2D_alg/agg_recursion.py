@@ -114,9 +114,9 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 
 def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
-    L_,N_,G_,C_ = [],[],[],root.C_
+    L_,N_,G_,C_ = [],[],[],[]
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
-        if _N != N:  # CN in frame_H,spec, may be CC in agg+?
+        if _N != N:  # CN | CC in agg+
             N_ += [_N,N]  # all linked
             if fall or pLM > avN * (_r+lr):  # additive M: proj m*c, sum/span, * global correction rate
                 L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0],pLM=pLM)]
@@ -130,21 +130,23 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
         for N in (N_:=list(set(N_))):
             mT___(N,_j)
             if N.rim: sum2F(N.rim, N, nF='Rt')
-        root.M =Lt.M; m,tt,c,r = Lt.m,Lt.dTT,Lt.c,Lt.r; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN?
+        root.M =Lt.M; m,tt,c,r = Lt.m,Lt.dTT,Lt.c,Lt.r; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
         if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):  # CN, global or sub-tile
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
-        if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC-> hCC, !Bt->!CN?
+        if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC on base N_
             E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in E_]  # one-hop CN
-            G_+= cluster_C(root, [sum2F(list(set(N_)), root,nF='C',typ=3) for N_ in E_ if N_], r+1,_j)
+            C_ = cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
+            for G in G_:  # G_/C_ overlap filter in proj_L_
+                if G not in N_ and (c_:= list({C for n in G.N_ for C,_ in n.root_})): sum2F(c_, G, nF='Ct')
         FV_(CoF.get(), tt,c,r)  # /lev
         if dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]:
             Dt = sum2F(dL_,root=root, nF='Dt'); Dt.r+=_r+1  # internal contrast
             if gv_(-Dt.m * (Dt.c/Dt.r) * ((len(dL_)-1)*wL) - avX):  # der+
                 cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
-        if G_:
-            if gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # agg+, root updated in CN and CC
-                G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j), _r,_j=_j) or G_  # replaces root.Lt
+        if G_ and gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # root updated in CN and CC
+                pair_ = [(_G,G) for _G,G in combinations(G_,2) if _G not in N_ or G not in N_]  # no singles
+                G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
     return G_ # composition flag
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=None):  # _j: index in dH if spec
@@ -810,13 +812,24 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
     Fr, aH, oH = [],[],[]; aTT=oTT=np.zeros((2,8)); global ave,avd  # regime refs across levs / ffeedback
     T = vect_edge( frame_blobs_root( comp_pixel( image[iY:iY+Ly**elev, iX:iX+Lx**elev]), rV), iY,iX,Ly,Lx, rV)  # base process
     while T and elev < max_elev:
-        tile_,C,R = fill_frame(iY, iX, elev, T)  # seed tile -> sparse higher scope tile( oH( aH
+        tile_,tL_,C,R = fill_frame(iY, iX, elev, T)  # seed tile -> sparse higher scope tile( oH( aH
         if tile_:
             N_ = [g for t in tile_ for g in t.N_]; m,_,c,r = sum_vt(N_,fm=1)  # concat edge Gs
             Fr = Ft2G((N_,[],[]),wTT=ttFrm)  # replace tile_,angl,l_ / loop: T=Fr
             Fr.Nt.H += [sum2F(tile_)]  # min processed
+            L_ = []  # frame-level Ls: seams between adjacent tiles
+            for _t,t in tL_:
+                l_ = []  # Ls between adjacent nodes across the shared side
+                for _N,N in product([n for g in _t.N_ for n in g.N_], [n for g in t.N_ for n in g.N_]):
+                    dy_dx = _N.yx-N.yx; dist = np.hypot(*dy_dx)
+                    if dist < _N.span+N.span:
+                        l_ += [comp_N(_N,N, (_N.r+N.r)/2, min(_N.c,N.c), A=dy_dx,span=dist)]
+                if l_: L = sum2F(l_,typ=1); L.nt = [_t,t]; L.angl = [_t.yx-t.yx, np.sign(L.dTT[1] @ ttN[1])]; L_ += [L]
+            if L_:
+                fuse_C_(Fr, [C for t in tile_ for C in t.C_], L_, r,0)
+                fuse_G_(Fr, L_,r,0); m,_,c,r = sum_vt(Fr.N_,fm=1)  # merge Gs and Cs cut by seams, before G xcomp
             if gv_(m * (c/(r+1)) - avX):  # xcomp unpacked tiles
-                if cross_comp(Fr, proj_L_(combinations(N_,2), r),r) and elev and ffb:  # ffb=1 in main, no ffeedback in side tiles
+                if cross_comp(Fr, proj_L_(combinations(Fr.N_,2), r),r) and elev and ffb:  # ffb=1 in main, no ffeedback in side tiles
                     Fr,aTT,oTT,aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH
                     elev += 1; T=Fr  # next-extension seed
                 else: break
@@ -824,6 +837,47 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
         else: break
     if Fr: FV_(CoF.get(), Fr.dTT, Fr.c, Fr.r)
     return Fr  # intra-lev feedback
+
+#draft:
+def fuse_C_(root, C_, tL_, _r,_j):
+    for tL in tL_:
+        c_ = {C:[C] for C in C_}  # fuse group per C, shared
+        for _C,C in product(tL.nt[0].C_, tL.nt[1].C_):
+            if c_[_C] is not c_[C]:
+                m = val_(base_comp(_C,C,_j,fder=0)[0], cCw_)
+                if m * (min(_C.c,C.c) / (_r+(_C.r+C.r)/2)) > avcC:
+                    c_[_C] += c_[C]
+                    for c in c_[C]: c_[c] = c_[_C]
+    fC_ = []
+    for cc in {id(cc):cc for cc in c_.values()}.values():
+        if len(cc) == 1: fC_ += cc; continue
+        n_ = [n for C in cc for n in C.N_]; m_ = [m for C in cc for m in C.m_]
+        for n in n_: n.root_ = [rt for rt in n.root_ if rt[0] not in cc]  # replaced in sum2F
+        fC_ += [sum2F(n_, root, m_, nF='C', typ=3)]
+    sum2F(fC_, root, nF='Ct')
+    return fC_
+def fuse_G_(root, rL_,_r,_j):  # flat merge of root Gs by summed R_: +ve Ls between them in seams of root.L_, transitive
+
+    V_ = {}  # R_ value per G pair
+    for L in (l for tL in rL_ for l in tL.N_ if l.m > ave):
+        k = frozenset(n.root for n in L.nt)
+        V_[k] = V_.get(k,0) + (L.m-ave) * L.c/(L.r+_r)
+    g_ = {G:[G] for G in root.N_}  # merge group per G, shared
+    for _G,G in (k for k,V in V_.items() if V > avcN):
+        if g_[_G] is not g_[G]:
+            g_[_G] += g_[G]
+            for g in g_[G]: g_[g] = g_[_G]
+    mG_ = []
+    for gg in {id(gg):gg for gg in g_.values()}.values():
+        if len(gg) == 1: mG_ += gg; continue
+        N_ = [n for G in gg for n in G.N_]
+        L_,B_,R_ = [],[],[]  # internal match links, perimeter contrast, +ve Ls
+        for L in {l for n in N_ for l in n.rim}:
+            if L.nt[0] in N_ and L.nt[1] in N_: L_ += [L]
+            elif L.m > ave: R_ += [L]
+            else: B_ += [L]
+        mG_ += [Ft2G([N_,L_,B_], R_,root,ttcN,_r,_j)]
+    root.Nt = sum2F(mG_, root, nF='Nt')  # _Nt -> Nt.H
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
 
