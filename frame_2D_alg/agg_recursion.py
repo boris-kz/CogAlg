@@ -168,7 +168,7 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
     m = val_(ddTT,Nw_)  # (avad)/(avad+ad) in 0:1
     if full: m += val_(dTT,Nw_)  # 2dO /aggO
     if N.typ:
-        if (N.E_ or _N.E_) and gv_(m*(c/r) * (len(pairs:=list(product(N.E_ or N, _N.E_ or _N))-1)*wL) - avX):
+        if (N.E_ or _N.E_) and gv_(m*(c/r) * (len(pairs:=list(product(N.E_ or [N], _N.E_ or [_N]))-1)*wL) - avX):
             cross_comp(L, proj_L_(pairs, r,_j=_j), r,_j=_j)
         if gv_(m *(c/r) - avF):  # fork spec
             for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
@@ -299,7 +299,7 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
                     G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]
     if G_:
-        G_ = fuse_G_(root, G_, {L for G in G_ for L in G.R_}, root.Lt.r,_j)
+        G_ = comb_G_(root, G_, {L for G in G_ for L in G.R_}, root.Lt.r,_j)
     return G_
 
 def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
@@ -330,7 +330,6 @@ def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | list
     bm_ = m_func(np.abs(Bt.dTT[1]) / (avad__[0]+avad__[1])) if Bt else 1  # L.dTT[1] = d+dd
     G.mt_ = (nm_*Nt.c *N_dec + lm_*Lt.c) / (Nt.c+Lt.c) * bm_  # G.m w/o own param
     FV_(CoF.get(), G.dTT, G.c, G.r)
-    Nt,Lt,Bt = Ft
     if Lt and gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(Nt.N_)-1)*wL) - avcN):  # eval xcomp, agg+ first?
         cluster_N(G, exemplar_(N_,_r+1),_r+1,Lt.c,_j)  # nested sub+
     return G
@@ -739,7 +738,7 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
     return _G_, _TT, _C, r+R/_C
 
 # comp_slice hand-off:
-def vect_edge(T, iY,iX,Ly,Lx, rV=1):  # T=tile, PP_ cross_comp and floodfill to init focal frame graph, no recursion:
+def vect_edge(T, rV=1):  # T=tile, PP_ cross_comp and floodfill to init focal frame graph, no recursion:
 
     global ave,avd,Fw_,Fc_  # /= projected V change:
     def PP2N(PP):
@@ -803,35 +802,29 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
                             iy = _iy + (_y-cy) * Ly**elev; ix = _ix + (_x-cx) * Lx**elev  # image coords of the cell
                             if T := frame_H(image, iy,ix, Y,X, rV, max_elev=elev):  # agg+: build side tile to the seed level
                                 _T_+= [(T,_y,_x)]; frame[_y,_x]=T
-                                tL_+= [(frame[y_,x_],T) for y_,x_ in ((_y-1,_x),(_y+1,_x),(_y,_x-1),(_y,_x+1))
+                                tL_+= [(frame[y_,x_],T,
+                                        (_iy + (y_-cy)*Ly**elev, _ix + (x_-cx)*Lx**elev),
+                                        (iy,ix)) for y_,x_ in ((_y-1,_x),(_y+1,_x),(_y,_x-1),(_y,_x+1))
                                        if 0<=y_<Ly and 0<=x_<Lx and frame[y_,x_]]  # sides shared with all filled neighbours
                             else: frame[_y,_x] = 0
             __T_ = _T_
         if T_:
             TT,C,R = sum_vt(T_, wTT=Frmw_); R += elev
             if val_(TT,Frmw_)*C > avFrm*R:
-                return T_, [(_t,t) for _t,t in tL_ if _t in T_ and t in T_], C,R
+                return T_, [(_t,t,_yx,yx) for _t,t,_yx,yx in tL_ if _t in T_ and t in T_], C,R
         return [],[],0,0
     Fr, aH,oH = [],[],[]; aTT=oTT=np.zeros((2,8)); global ave,avd  # regime refs across levs / ffeedback
-    T = vect_edge( frame_blobs_root( comp_pixel( image[iY:iY+Ly**elev, iX:iX+Lx**elev]), rV), iY,iX,Ly,Lx, rV)  # base process
+    T = vect_edge( frame_blobs_root( comp_pixel( image[iY:iY+Ly**elev, iX:iX+Lx**elev]), rV), rV)  # base process
     while T and elev < max_elev:
         tile_,tL_,C,R = fill_frame(iY, iX, elev, T)  # seed tile -> sparse higher scope tile( oH( aH
         if tile_:
             N_ = [g for t in tile_ for g in t.N_]; m,_,c,r = sum_vt(N_,fm=1)  # concat edge Gs
-            Fr = Ft2G((N_,[],[]),wTT=ttFrm)  # replace tile_,angl,l_ / loop: T=Fr
-            Fr.Nt.H += [sum2F(tile_)]  # min processed
-            L_ = []  # frame-level Ls: seams between adjacent tiles
-            for _t,t in tL_:
-                l_ = []  # Ls between adjacent nodes across the shared side
-                for _N,N in product([n for g in _t.N_ for n in g.N_], [n for g in t.N_ for n in g.N_]):
-                    dy_dx = _N.yx-N.yx; dist = np.hypot(*dy_dx)
-                    if dist < _N.span+N.span:
-                        if (l:= comp_N(_N,N, (_N.r+N.r)/2, min(_N.c,N.c), A=dy_dx,span=dist)).m > ave:
-                            l_ += [l]
-                if l_: L_ += [(_t,t,l_)]
-            C_ = comb_C_(Fr, [C for t in tile_ for C in t.C_], L_,r,0)  # merge G_,C_ cut by sides
-            G_ = comb_G_(Fr, [G for t in tile_ for G in t.N_], [l for _,_,l_ in L_ for l in l_], r, 0)
+            Fr = CN(wTT=ttFrm)
+            C_ = comb_C_(Fr, [C for t in tile_ for C in t.C_], tL_,r,0)
+            G_ = comb_G_(Fr, N_,[],r,0, tL_)
             m,_, c,r = sum_vt(G_, fm=1)  # C_ support is in G_
+            Ct=Fr.Ct; Fr=Ft2G((G_,[],[]),wTT=ttFrm); Fr.Ct=Ct; Ct.root=Fr  # replace tile_,angl,l_ / loop: T=Fr
+            Fr.Nt.H += [sum2F(tile_)]
             if gv_(m * (c/(r+1))- avX):  # xcomp unpacked tiles
                 if cross_comp(Fr, proj_L_(combinations(G_+C_, 2), r),r):
                     if ffb: Fr, aTT,oTT, aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH, ffb=1 in main, not in side tiles
@@ -846,7 +839,7 @@ def comb_C_(root, C_, tL_, _r,_j):  # fuse matching Cs of adjacent tiles, transi
 
     if not C_: return []
     c_ = {C:[C] for C in C_}  # fuse group per C, shared
-    for _t,t,_ in tL_:
+    for _t,t,_,_ in tL_:
         for _C,C in product(_t.C_, t.C_):
             if c_[_C] is not c_[C]:
                 m = val_(base_comp(_C,C,_j,fder=0)[0], cCw_)
@@ -862,10 +855,20 @@ def comb_C_(root, C_, tL_, _r,_j):  # fuse matching Cs of adjacent tiles, transi
     sum2F(oC_, root, nF='Ct')
     return oC_
 
-def comb_G_(root, G_, rL_,_r,_j):  # flat merge of root Gs connected by +ve seam Ls, transitive
+def comb_G_(root, G_, rL_,_r,_j, tL_=[]):  # flat merge of root Gs connected by +ve seam Ls, transitive
     def top(n):  # root G
         while n and n not in G_: n = n.root
         return n
+    rL_ = set(rL_)  # non empty from sub_tile_, else initempty
+    for _t,t,_yx,yx in tL_:
+        for _N,N in product(
+            [n for g in _t.N_ for n in g.N_],
+            [n for g in t.N_ for n in g.N_]
+        ):
+            dy_dx = (_N.yx + _yx) - (N.yx + yx); dist = np.hypot(*dy_dx)
+            if dist < _N.span+N.span:
+                L = comp_N(_N,N, (_N.r+N.r)/2, min(_N.c,N.c), A=dy_dx,span=dist,_j=_j)
+                if L.m > ave: rL_.add(L)
     V_ = {}  # summed side L value per G pair
     for L in rL_:
         _G,G = top(L.nt[0]), top(L.nt[1])
