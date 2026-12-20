@@ -114,7 +114,7 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 
 def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
-    L_,N_,G_,C_ = [],[],[],[]
+    L_,N_,G_ = [],[],[]
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
         if _N != N:  # CN | CC in agg+
             N_ += [_N,N]  # all linked
@@ -135,8 +135,8 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
         if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC on base N_
             E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in E_]  # one-hop CN
-            C_ = cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
-            for G in G_:  # G_/C_ overlap filter in proj_L_
+            cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
+            for G in G_:
                 if G not in N_ and (c_:= list({C for n in G.N_ for C,_ in n.root_})): sum2F(c_, G, nF='Ct')
         FV_(CoF.get(), tt,c,r)  # /lev
         if dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]:
@@ -145,8 +145,8 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
                 cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
         if G_ and gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # root updated in CN and CC
-                pair_ = [(_G,G) for _G,G in combinations(G_,2) if _G not in N_ or G not in N_]  # no singles
-                G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
+            pair_ = [(_G,G) for _G,G in combinations(G_,2) if _G not in N_ or G not in N_]  # no singles
+            G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
     return G_ # composition flag
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=None):  # _j: index in dH if spec
@@ -298,6 +298,8 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
                 m,_,c,r = sum_vt(L_,fm=1)
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
                     G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]
+    if G_:
+        G_ = fuse_G_(root, G_, {L for G in G_ for L in G.R_}, root.Lt.r,_j)
     return G_
 
 def Ft2G(Ft, R_=[],root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
@@ -383,7 +385,7 @@ def cluster_N(root, _N_, _r,_c,_j):  # fill -> G: sub+ at r+1 | Ft2G, G_ is empt
     if G_: G_ += list(g_); root.Nt = sum2F(G_, root, nF='Nt')  # _Nt->Nt.H, mixed composition orders
     return G_
 
-def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims, add re-seeding by rejected Ns?
+def cluster_C(root, rN_, _C_, _r,_j):  # refine/expand C seeds through their N_ rims, add re-seeding by rejected Ns?
 
     N_ = {n for C in _C_ for n in C.E_}; term_C_ =[]
     for n in N_: n._root_ = n.root_; n.root_ = []  # prior Cs in _root_
@@ -392,7 +394,7 @@ def cluster_C(root, _C_, _r,_j):  # refine/expand C seeds through their N_ rims,
         for _C in _C_:
             n_,m_,M,T,R,up,c = [],[],0,0,0,0,0
             for n in set(_C.E_) | set(_C.F_):  # members + frontier
-                if n not in root.N_: continue  # same as cluster_N?
+                if n not in rN_: continue
                 if n not in N_: N_.add(n); n.root_,n._root_ = [],[]
                 tt = base_comp(_C, n,_j, fder=0)[0]
                 m = val_(tt,cCw_); c += n.c
@@ -478,7 +480,7 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None):  # c|c*m -w
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
         F.box = reduce(extend_box, [n.box for n in N_ if hasattr(n,'box')], np.array([np.inf,np.inf,-np.inf,-np.inf]))
     if fC:  # centroid
-        F.m = F.w = c_@m_ /C; F.m_ = m_; F.c_ = c_  # m: c-weighted mean membership
+        F.E_ = list(N_); F.m = F.w = c_@m_ /C; F.m_ = m_; F.c_ = c_  # m: c-weighted mean membership
         for n,m in zip(N_,m_): n.root_ += [[F,m]]
     elif nF=='Bt':
         F.m = val_([np.abs(TT[1]) / (avad__[0]+avad__[1])])  # contrast, L.dTT[1]=d+dd
@@ -605,7 +607,8 @@ def proj_L_(pairs, r, _j=0):
 
     pL_ = []
     for _N,N in pairs:
-        if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or N in _N.root_ or _N in N.root_: continue
+        if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or N in _N.E_ or _N in N.E_ or N in _N.C_ or _N in N.C_:
+            continue  # same-composition and not already in counter-elements or Cs:
         dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2
         Dec = rvM ** (rdist:= (dist:= np.hypot(*dy_dx)) / ((_N.span+N.span)/2))  # terminal decay
         dec = (1-Dec)/ -np.log(Dec)  # mean decay
@@ -727,7 +730,7 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
             if gv_(val_(ntt+ltt+btt, Trcw_) * ((nc+lc+bc)/r) - avTrc):  # wrap singletons
                 TT += ntt+ltt+btt; C += nc+lc+bc; R += r*(nc+lc+bc)  # add Bt from neg Ls per PP?
                 Ft = [sum2F(F_,nF=nF,core_=n_) if F_ else CF(nF=nF,m=1) for F_,nF in zip((n_,l_,b_),('Nt','Lt','Bt'))]
-                G_+= Ft2G(Ft,[],root, ttTrc,r,0)  # edge G sub+?
+                G_+= [Ft2G(Ft,[],root, ttTrc,r,0)]  # edge G sub+?
             else:
                 for N in n_: N.root=root
     if val_(TT,root.wTT[0]*Trcw_) * (C/(r+1)) * ((len(G_)-1)*wL) > avTrc:
@@ -783,33 +786,33 @@ def vect_edge(T, iY,iX,Ly,Lx, rV=1):  # T=tile, PP_ cross_comp and floodfill to 
 def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
     def fill_frame(_iy,_ix, elev, T):  # expand level_frame from pixel-level seed tile, similar to frame_blobs
-
-        frame = np.full((Ly,Lx),None, dtype=object)  # higer tile Ly,Lx = lower tile Ly,Lx **2
-        cy,cx = int(_iy/Ly), int(_ix/Lx)  # seed is the center of frame
+        # higer tile Ly,Lx = lower tile Ly,Lx ** 2:
+        frame = np.full((Ly,Lx),None, dtype=object)
+        cy,cx = Ly//2, Lx//2  # seed is the center of frame
         PV__ = np.zeros([Ly,Lx])  # projected value map
-        frame[cy,cx] = T; T_=[]; __T_=[(T,cy,cx)]  # output, eval wave
+        frame[cy,cx] = T; T_,tL_=[],[]; __T_=[(T,cy,cx)]  # output, shared sides, eval wave
         while __T_:
             _T_ = []  # next wave
             for _T, y,x in __T_:  # last wave
                 if gv_(val_(_T.dTT,_T.wTT[0]*Frmw_) * (_T.c/_T.r) - avFrm):
-                    T_ += [_T]; dy,dx = _T.box[2:] -_T.box[:2]
-                    pTT,_,pc = proj_N(_T, np.hypot(dy,dx), np.array([dy,dx]), elev,_T.c)
-                    if gv_(val_(pTT,Frmw_) * (pc/_T.r) - avFrm):  # +ve, no proj certainty
-                        proj_focus(PV__,frame==None,y,x,_T,elev)  # -> projected value map
-                        for _y,_x in ((y-1,x), (y+1,x), (y,x-1), (y,x+1)):  # fill 4 adjacent cells
-                            if not (0<=_y<Ly and 0<=_x<Lx) or frame[_y,_x] is not None: continue  # outside frame or checked
-                            if gv_(PV__[_y,_x] - avFrm):  # accumulated from all adjacent tiles
-                                iy = _y**elev; ix = _x**elev
-                                if T := frame_H(image, iy,ix, Y,X, rV, max_elev=elev+1):  # agg+: incr to the current level
-                                    _T_+= [(T,_y,_x)]; frame[_y,_x]=T
-                                else: frame[_y,_x] = 0
+                    T_ += [_T]
+                    proj_focus(PV__,frame==None,y,x,_T,elev)  # -> projected value map
+                    for _y,_x in ((y-1,x), (y+1,x), (y,x-1), (y,x+1)):  # fill 4 adjacent cells
+                        if not (0<=_y<Ly and 0<=_x<Lx) or frame[_y,_x] is not None: continue  # outside frame or checked
+                        if gv_(PV__[_y,_x] - avFrm):  # accumulated from all adjacent tiles
+                            iy = _iy + (_y-cy) * Ly**elev; ix = _ix + (_x-cx) * Lx**elev  # image coords of the cell
+                            if T := frame_H(image, iy,ix, Y,X, rV, max_elev=elev):  # agg+: build side tile to the seed level
+                                _T_+= [(T,_y,_x)]; frame[_y,_x]=T
+                                tL_+= [(frame[y_,x_],T) for y_,x_ in ((_y-1,_x),(_y+1,_x),(_y,_x-1),(_y,_x+1))
+                                       if 0<=y_<Ly and 0<=x_<Lx and frame[y_,x_]]  # sides shared with all filled neighbours
+                            else: frame[_y,_x] = 0
             __T_ = _T_
         if T_:
             TT,C,R = sum_vt(T_, wTT=Frmw_); R += elev
             if val_(TT,Frmw_)*C > avFrm*R:
-                return T_,C,R
-        return [],0,0
-    Fr, aH, oH = [],[],[]; aTT=oTT=np.zeros((2,8)); global ave,avd  # regime refs across levs / ffeedback
+                return T_, [(_t,t) for _t,t in tL_ if _t in T_ and t in T_], C,R
+        return [],[],0,0
+    Fr, aH,oH = [],[],[]; aTT=oTT=np.zeros((2,8)); global ave,avd  # regime refs across levs / ffeedback
     T = vect_edge( frame_blobs_root( comp_pixel( image[iY:iY+Ly**elev, iX:iX+Lx**elev]), rV), iY,iX,Ly,Lx, rV)  # base process
     while T and elev < max_elev:
         tile_,tL_,C,R = fill_frame(iY, iX, elev, T)  # seed tile -> sparse higher scope tile( oH( aH
@@ -823,61 +826,69 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
                 for _N,N in product([n for g in _t.N_ for n in g.N_], [n for g in t.N_ for n in g.N_]):
                     dy_dx = _N.yx-N.yx; dist = np.hypot(*dy_dx)
                     if dist < _N.span+N.span:
-                        l_ += [comp_N(_N,N, (_N.r+N.r)/2, min(_N.c,N.c), A=dy_dx,span=dist)]
-                if l_: L = sum2F(l_,typ=1); L.nt = [_t,t]; L.angl = [_t.yx-t.yx, np.sign(L.dTT[1] @ ttN[1])]; L_ += [L]
-            if L_:
-                fuse_C_(Fr, [C for t in tile_ for C in t.C_], L_, r,0)
-                fuse_G_(Fr, L_,r,0); m,_,c,r = sum_vt(Fr.N_,fm=1)  # merge Gs and Cs cut by seams, before G xcomp
-            if gv_(m * (c/(r+1)) - avX):  # xcomp unpacked tiles
-                if cross_comp(Fr, proj_L_(combinations(Fr.N_,2), r),r) and elev and ffb:  # ffb=1 in main, no ffeedback in side tiles
-                    Fr,aTT,oTT,aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH
+                        if (l:= comp_N(_N,N, (_N.r+N.r)/2, min(_N.c,N.c), A=dy_dx,span=dist)).m > ave:
+                            l_ += [l]
+                if l_: L_ += [(_t,t,l_)]
+            C_ = comb_C_(Fr, [C for t in tile_ for C in t.C_], L_,r,0)  # merge G_,C_ cut by sides
+            G_ = comb_G_(Fr, [G for t in tile_ for G in t.N_], [l for _,_,l_ in L_ for l in l_], r, 0)
+            m,_, c,r = sum_vt(G_, fm=1)  # C_ support is in G_
+            if gv_(m * (c/(r+1))- avX):  # xcomp unpacked tiles
+                if cross_comp(Fr, proj_L_(combinations(G_+C_, 2), r),r):
+                    if ffb: Fr, aTT,oTT, aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH, ffb=1 in main, not in side tiles
                     elev += 1; T=Fr  # next-extension seed
                 else: break
             else: break
         else: break
     if Fr: FV_(CoF.get(), Fr.dTT, Fr.c, Fr.r)
-    return Fr  # intra-lev feedback
+    return Fr if max_elev > 1 else T  # base tile if no elevation
 
-#draft:
-def fuse_C_(root, C_, tL_, _r,_j):
-    for tL in tL_:
-        c_ = {C:[C] for C in C_}  # fuse group per C, shared
-        for _C,C in product(tL.nt[0].C_, tL.nt[1].C_):
+def comb_C_(root, C_, tL_, _r,_j):  # fuse matching Cs of adjacent tiles, transitive
+
+    if not C_: return []
+    c_ = {C:[C] for C in C_}  # fuse group per C, shared
+    for _t,t,_ in tL_:
+        for _C,C in product(_t.C_, t.C_):
             if c_[_C] is not c_[C]:
                 m = val_(base_comp(_C,C,_j,fder=0)[0], cCw_)
                 if m * (min(_C.c,C.c) / (_r+(_C.r+C.r)/2)) > avcC:
                     c_[_C] += c_[C]
                     for c in c_[C]: c_[c] = c_[_C]
-    fC_ = []
+    oC_ = []
     for cc in {id(cc):cc for cc in c_.values()}.values():
-        if len(cc) == 1: fC_ += cc; continue
+        if len(cc) == 1: oC_ += cc; continue
         n_ = [n for C in cc for n in C.N_]; m_ = [m for C in cc for m in C.m_]
         for n in n_: n.root_ = [rt for rt in n.root_ if rt[0] not in cc]  # replaced in sum2F
-        fC_ += [sum2F(n_, root, m_, nF='C', typ=3)]
-    sum2F(fC_, root, nF='Ct')
-    return fC_
-def fuse_G_(root, rL_,_r,_j):  # flat merge of root Gs by summed R_: +ve Ls between them in seams of root.L_, transitive
+        oC_ += [sum2F(n_, root, m_, nF='C', typ=3)]
+    sum2F(oC_, root, nF='Ct')
+    return oC_
 
-    V_ = {}  # R_ value per G pair
-    for L in (l for tL in rL_ for l in tL.N_ if l.m > ave):
-        k = frozenset(n.root for n in L.nt)
-        V_[k] = V_.get(k,0) + (L.m-ave) * L.c/(L.r+_r)
-    g_ = {G:[G] for G in root.N_}  # merge group per G, shared
-    for _G,G in (k for k,V in V_.items() if V > avcN):
-        if g_[_G] is not g_[G]:
-            g_[_G] += g_[G]
-            for g in g_[G]: g_[g] = g_[_G]
-    mG_ = []
-    for gg in {id(gg):gg for gg in g_.values()}.values():
-        if len(gg) == 1: mG_ += gg; continue
+def comb_G_(root, G_, rL_,_r,_j):  # flat merge of root Gs connected by +ve seam Ls, transitive
+    def top(n):  # root G
+        while n and n not in G_: n = n.root
+        return n
+    V_ = {}  # summed side L value per G pair
+    for L in rL_:
+        _G,G = top(L.nt[0]), top(L.nt[1])
+        if L.m > ave and _G and G and _G is not G:
+            k = frozenset((_G,G))
+            V_[k] = V_.get(k,0) + (L.m-ave) * L.c/(L.r+_r)
+    gg_ = [[G] for G in G_]  # merge groups, init single G
+    for _G,G in [k for k,V in V_.items() if V > avcN]:
+        _gg = next(gg for gg in gg_ if _G in gg)
+        gg = next(gg for gg in gg_ if G in gg)
+        if _gg is not gg: _gg += gg; gg_.remove(gg)  # transitive
+    oG_ = []
+    for gg in gg_:
+        if len(gg)==1: oG_ += gg; continue
         N_ = [n for G in gg for n in G.N_]
-        L_,B_,R_ = [],[],[]  # internal match links, perimeter contrast, +ve Ls
+        L_,B_,R_ = [],[],[]
         for L in {l for n in N_ for l in n.rim}:
-            if L.nt[0] in N_ and L.nt[1] in N_: L_ += [L]
-            elif L.m > ave: R_ += [L]
-            else: B_ += [L]
-        mG_ += [Ft2G([N_,L_,B_], R_,root,ttcN,_r,_j)]
-    root.Nt = sum2F(mG_, root, nF='Nt')  # _Nt -> Nt.H
+            if L.nt[0] in N_ and L.nt[1] in N_: L_ += [L]  # internal
+            elif L.m > ave: R_ += [L]  # +ve external
+            else: B_ += [L]  # perimeter contrast
+        oG_ += [Ft2G([N_,L_,B_], R_,root,ttcN,_r,_j)]  # merged
+    root.Nt.N_ = oG_  # flat: same level
+    return oG_
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
 
