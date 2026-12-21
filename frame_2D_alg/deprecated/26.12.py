@@ -1270,3 +1270,24 @@ def cross_comp1(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recur
             if gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # agg+, root updated in CN and CC
                 G_ = cross_comp(root, proj_L_(combinations(G_,2),_r,_j=_j), _r,_j=_j) or G_  # replaces root.Lt
     return G_ # composition flag
+
+def comb_C_(root, C_,tL_, _r=1,_j=0):  # fuse matching Cs of adjacent tiles, transitive
+
+    if not C_: return []
+    c_ = {C:[C] for C in C_}  # fuse group per C, shared
+    for _t,t,_,_ in tL_:
+        for _C,C in product(_t.C_, t.C_):
+            if c_[_C] is not c_[C]:
+                m = val_(base_comp(_C,C,_j,fder=0)[0], cCw_)
+                if m * (min(_C.c,C.c) / (_r+(_C.r+C.r)/2)) > avcC:
+                    c_[_C] += c_[C]
+                    for c in c_[C]: c_[c] = c_[_C]
+    oC_ = []
+    for cc in {id(cc):cc for cc in c_.values()}.values():
+        if len(cc) == 1: oC_ += cc; continue
+        n_ = [n for C in cc for n in C.N_]; m_ = [m for C in cc for m in C.m_]
+        for n in n_: n.root_ = [rt for rt in n.root_ if rt[0] not in cc]  # replaced in sum2F
+        oC_ += [sum2F(n_, root, m_, nF='C', typ=3)]
+    sum2F(oC_, root, nF='Ct')
+    return oC_
+
