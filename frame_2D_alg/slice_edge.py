@@ -38,7 +38,7 @@ def slice_edge(edge, rV=1):
         ave_I, ave_G, ave_dangle = np.array([ave_I, ave_G, ave_dangle]) / rV  # projected value change
 
     axisd = select_max(edge)
-    yx_ = sorted(axisd.keys(), key=lambda yx: edge.dert_[yx][-1])  # sort by g
+    yx_ = sorted(axisd.keys(), key=lambda yx: edge.dert_[yx][1])  # sort by g
     edge.P_ = []; edge.rootd = {}
     # form P/ local max yx:
     while yx_:
@@ -53,13 +53,13 @@ def slice_edge(edge, rV=1):
 
 def select_max(edge):
     axisd = {}  # map yx to axis
-    for (y, x), (i, gy, gx, g) in edge.dert_.items():
+    for (y, x), (i, g, gy, gx) in edge.dert_.items():
         sa, ca = gy/max(g,1e-7), gx/max(g,1e-7)
         new_max = True
         for dy, dx in [(-sa, -ca), (sa, ca)]:  # check neighbors
             _y, _x = round(y+dy), round(x+dx)
             if (_y, _x) not in edge.dert_: continue  # skip if pixel not in edge blob
-            _i, _gy, _gx, _g = edge.dert_[_y, _x]  # neighboring g
+            _i, _g, _gy, _gx = edge.dert_[_y, _x]  # neighboring g
             if g < _g:
                 new_max = False
                 break
@@ -154,17 +154,17 @@ def interpolate2dert(edge, y, x):
     if y != fy: y_ += [fy+1]    # y is non-integer
     if x != fx: x_ += [fx+1]    # x is non-integer
 
-    I, Dy, Dx, G = 0, 0, 0, 0
+    I, G, Dy, Dx = 0, 0, 0, 0
     K = 0
     for _y in y_:
         for _x in x_:
             if (_y, _x) not in edge.dert_: continue
-            i, dy, dx, g = edge.dert_[_y, _x]
+            i, g, dy, dx = edge.dert_[_y, _x]
             k = (1 - abs(_y-y)) * (1 - abs(_x-x))
-            I += i*k; Dy += dy*k; Dx += dx*k; G += g*k
+            I += i*k; G += g*k; Dy += dy*k; Dx += dx*k
             K += k
     if K != 0:
-        return I/K, Dy/K, Dx/K, G/K
+        return I/K, G/K, Dy/K, Dx/K
 
 def comp_angle(_A, A):  # rn doesn't matter for angles
 
@@ -225,7 +225,7 @@ if __name__ == "__main__":
         plt.imshow(mask, cmap='gray', alpha=0.5)
         plt.title(f"area = {edge.area}")
         if show_gradient:
-            vu_ = [(-gy/g, gx/g) for i, gy, gx, g in edge.dert_.values()]
+            vu_ = [(-gy/g, gx/g) for i, g, gy, gx in edge.dert_.values()]
             y_, x_ = zip(*(yx_ - yx0))
             v_, u_ = zip(*vu_)
             plt.quiver(x_, y_, u_, v_, scale=100)
