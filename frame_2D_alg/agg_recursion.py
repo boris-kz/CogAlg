@@ -151,6 +151,29 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=None):  # _j: index in dH if spec
 
+    def comb_C_(tL_, _N, N,_j=0):
+        C_ = {}  # merged C_
+        def top(C):  # C may be merged in prior loops
+            return top(C_[C]) if C in C_ else C
+        for tL in sorted(tL_, key=lambda l: l.m*l.c/l.r, reverse=True):  # strong first and skip the weak
+            if tL.m * (tL.c/tL.r) <= avcC: break
+            _C,C = map(top, tL.nt)
+            if _C is C or not (_C and C): continue
+            _C.box = extend_box(_C.box, C.box)
+            add2F(_C, C, merge=2, fH=0)
+            _C.E_ = _C.N_ = list(dict.fromkeys(_C.E_+C.E_))
+            _C.m_ = np.array([val_(base_comp(_C,n,_j,fder=0)[0], cCw_) for n in _C.E_])
+            _C.c_ = np.array([n.c for n in _C.E_], dtype=float)
+            w_ = _C.c_ * _C.m_; w_ /= w_.sum()
+            _C.yx, _C.kern = [w_ @ np.array([getattr(n,a) for n in _C.E_]) for a in ('yx','kern')]
+            _C.span = w_ @ [n.span for n in _C.E_]
+            _C.m = _C.w = _C.c_ @ _C.m_ / _C.c_.sum()
+            for n,m in zip(_C.E_,_C.m_): n.root_ = [rt for rt in n.root_ if rt[0] not in (_C,C)] + [[_C,m]]  
+            C.E_, C.c = [], 0; C_[C] = _C  # merged
+        for G in (_N,N):
+            if any(c in C_ or c in C_.values() for c in G.C_):  
+                sum2F(list(dict.fromkeys(top(c) for c in G.C_)), G, nF='Ct')  # repack Ct based on the merged Cs (G.Ct.N_  and _G.Ct.N_ may overlaps)
+    
     L = CN(typ=1, nt=[_N,N], c=c,r=r,root=rL)
     if full:
         dTT,ddTT = base_comp(_N,N,_j)  # N.dTT is combined from top-level forks
@@ -175,6 +198,7 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
             for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
                 if _Ft and Ft:  # dFt -> L.Ft
                     comp_F(_Ft,Ft, nF,r,L,_j)
+            if L.Ct and L.Ct.N_: comb_C_(L.Ct.N_, _N, N,_j)        
     if dF_:= [F for F in (L.Nt,L.Lt,L.Bt,L.Dt,L.Ct) if F]:  # fork-wise | trans 1st der replaces whole-N ddTT
         ddTT,C,R = sum_vt(dF_); L.r = (L.r*L.c + R*C) / (L.c+C); L.c+=C
     if full: ddTT += dTT
@@ -300,13 +324,13 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
                     G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]
     if G_:
-        G_ = comb_G_(root, G_, {L for G in G_ for L in G.R_}, root.Lt.r,_j)
+        G_ = comb_G_(root, G_, {L for G in G_ for L in G.R_}, _r=root.Lt.r,_j=_j)
     return G_
 
 def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
 
     G = CN(root=root, wTT=wTT); G.R_ = R_
-    if isinstance(Ft[0], list): Ft= [sum2F(F_,G,nF=nF,core_=Ft[0]) if F_ else [] for F_,nF in zip(Ft, ('Nt','Lt','Bt'))]
+    if isinstance(Ft[0], list): Ft= [sum2F(F_,G,nF=nF,core_=Ft[0]) if F_ else CF(nF=nF) for F_,nF in zip(Ft, ('Nt','Lt','Bt'))]
     for F,nF in zip(Ft, ('Nt','Lt','Bt')): F.root=G; F.wTT = G.wTT; setattr(G, nF, F)
     Nt, Lt, Bt = Ft
     for N in (N_:= Nt.N_):
@@ -817,7 +841,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
         tile_,tL_,C,R = fill_frame(iY, iX, elev, T)  # seed tile -> sparse higher scope tile( oH( aH
         if tile_:
             Fr = CN(wTT=ttFrm)  # concat tile C_ and G_:
-            C_ = [C for t in tile_ for C in t.C_]; sum2F(C_,Fr,nF='Ct')
+            if (C_ := [C for t in tile_ for C in t.C_]): sum2F(C_,Fr,nF='Ct')
             G_ = comb_G_(Fr, [g for t in tile_ for g in t.N_], [], tL_)
             m,_, c,r = sum_vt(G_, fm=1)  # C_ support is in G_
             if gv_(m * (c/(r+1))- avX):  # xcomp unpacked tiles
@@ -862,7 +886,7 @@ def comb_G_(root, G_,rL_,tL_=[], _r=1,_j=0):  # flat merge of root Gs connected 
             elif L.m > ave: R_ += [L]  # +ve external
             else: B_ += [L]  # perimeter contrast
         oG_ += [Ft2G([N_,L_,B_], R_,root,ttcN,_r,_j)]  # merged
-    root.Nt.N_ = oG_  # flat: same level
+    sum2F(oG_, root, nF='Nt')  # flat: same level
     return oG_
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
