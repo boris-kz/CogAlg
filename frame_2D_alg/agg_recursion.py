@@ -169,7 +169,17 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
     m = val_(ddTT,Nw_)
     if N.typ:
         if (N.E_ or _N.E_):
-            if m > ave: add2F(_N,N, merge=1)  # draft, m * E_rolp, recompute _N as centroid?
+            olp = len(set(_N.E_) & set(N.E_)) /(len(_N.E_),len(N.E_))  # E_rolp, 0 across tiles
+            if m*olp > ave: 
+                # add2F(_N,N, merge=1)  # draft, m * E_rolp, recompute _N as centroid?
+                E_ = list(set(_N.E_+N.E_)); C = sum2F(E_); C.E_ = E_   # provisional C
+                in_ = [(n,nm) for n in E_ if (nm:= val_(base_comp(C,n,_j,fder=0)[0],cCw_)) * (n.c/n.r) > avcC]  
+                if in_:
+                    n_,m_ = map(list, zip(*in_)); C = sum2F(n_, None, m_, nF='C')  # recompute the other params
+                    for n in E_: n.root_ = [rt for rt in n.root_ if rt[0] not in (_N,N,C)]  # remove from pruned n or included n (included n will be readd in line below)
+                    for n,nm in in_: n.root_ += [[C,nm]]   
+                    # we need to update Ct that hold the N and _N?
+                    # check if C is better than individual N and _N using their before and after Ct?
             elif gv_(m*(c/r) * (len(pairs:= list(product(N.E_ or [N], _N.E_ or [_N]))-1)*wL) - avX):
                  cross_comp(L, proj_L_(pairs, r,_j=_j), r,_j=_j)
         elif gv_(m *(c/r) - avF):  # fork spec, not for Cs?
@@ -190,11 +200,12 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
         global PM, aDM, DM; DM += dm; aDM += abs(dm); PM += pLM / span  # link span in pixels
     # | opus:
     rdist = span / ((_N.span+N.span)/2)
-    mmean = (1-L.m) / -np.log(L.m) if L.m>0 else 0  # over the gap, from 100% at dist=0 to L.m
-    L.M = mmean * c * rdist
+    # mmean = (1-L.m) / -np.log(L.m) if L.m>0 else 0  # over the gap, from 100% at dist=0 to L.m
+    # L.M = mmean * c * rdist
+    L.M = span * c *(1+L.m)/2  # c should be applied to L.m too? start = c, end = L.m in unit of c?
     if pLM is not None:
-        dM = L.M - pLM
-        global PM, aDM, DM; PM += pLM; DM += dM; aDM += abs(dM)/rdist  # DM/PM: bias, aDM/PM: deviation per rdist
+        global PM, aDM, DM;
+        dM = L.M - pLM; PM += pLM; DM += dM; aDM += abs(dM)/rdist  # DM/PM: bias, aDM/PM: deviation per rdist
     FV_(CoF.get(), L.dTT,L.c,L.r)
     return L
 
@@ -522,6 +533,7 @@ def add2F(F,f, merge=0, fH=1, fFt=0):  # unpack for batching in sum2F
     F.m = val_(F.dTT)
     if merge <2:
         F.N_ += (f.N_ if merge else [f])
+        if hasattr(f,'E_'): F.E_ += f.E_
     if F.nF=='Lt':
         F.M = sum(L.M for L in set(F.N_))
         if (R:= F.root) is not None:  # rng+ merge into root.Lt, skip dF: no root, full=0 links have no angl
