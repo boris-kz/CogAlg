@@ -119,7 +119,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
         if _N != N:  # CN | CC in agg+
             N_ += [_N,N]  # all linked
             if fall or pLM > avN * (_r+lr):  # additive M: proj m*c, sum/span, * global correction rate
-                L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0],pLM=pLM)]
+                L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pLM=pLM)]
             elif not dF:  # += prelink
                 m = val_(pTT,Nw_); _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
                 L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2,M=pLM)]
@@ -165,13 +165,14 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
         if A is not None and rL is not None and rL.nt and rL.angl:
             Ry,Rx = (rL.nt[0].yx - rL.nt[1].yx) * rL.angl[1]  # parent direction in image coords, any depth
             Ay,Ax = A; R=np.hypot(Ry,Rx); L.angl= [np.array([Ay*Rx-Ax*Ry, Ax*Rx+Ay*Ry]) /R, np.sign(ddTT[1] @ ttN[1])]  # turn from parent, own polarity
-    m = val_(ddTT,Nw_)  # (avad)/(avad+ad) in 0:1
-    if full: m += val_(dTT,Nw_)  # 2dO /aggO
+    if full: ddTT = (ddTT+dTT)/2  # meam
+    m = val_(ddTT,Nw_)
     if N.typ:
-        if (N.E_ or _N.E_) and gv_(m*(c/r) * (len(pairs:=list(product(N.E_ or [N], _N.E_ or [_N]))-1)*wL) - avX):
-            # add merge vs xcomp option
-            cross_comp(L, proj_L_(pairs, r,_j=_j), r,_j=_j)
-        if gv_(m *(c/r) - avF):  # fork spec
+        if (N.E_ or _N.E_):
+            if m > ave: add2F(_N,N, merge=1)  # draft, m * E_rolp, recompute _N as centroid?
+            elif gv_(m*(c/r) * (len(pairs:= list(product(N.E_ or [N], _N.E_ or [_N]))-1)*wL) - avX):
+                 cross_comp(L, proj_L_(pairs, r,_j=_j), r,_j=_j)
+        elif gv_(m *(c/r) - avF):  # fork spec, not for Cs?
             for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
                 if _Ft and Ft:  # dFt -> L.Ft
                     comp_F(_Ft,Ft, nF,r,L,_j)
@@ -181,11 +182,20 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
     L.dTT = ddTT; L.m = val_(ddTT,Nw_)
     if full:
         for n,_n in (_N,N),(N,_N): n.rim += [L]
-    if pLM is not None:
+    L.M = M = span * ((L.c+L.m)/2)  # L.c = 100% match at dist=0?
+    if pLM:
+        vM = abs(M - pLM)  # replaces aDM?
         pm = val_([pmT],Nw_)  # terminal
         dm = (L.m-pm)*c /2; L.M = pLM + dm*span  # mean correction and span integral
         global PM, aDM, DM; DM += dm; aDM += abs(dm); PM += pLM / span  # link span in pixels
-    FV_(CoF.get(),L.dTT,L.c,L.r)
+    # | opus:
+    rdist = span / ((_N.span+N.span)/2)
+    mmean = (1-L.m) / -np.log(L.m) if L.m>0 else 0  # over the gap, from 100% at dist=0 to L.m
+    L.M = mmean * c * rdist
+    if pLM is not None:
+        dM = L.M - pLM
+        global PM, aDM, DM; PM += pLM; DM += dM; aDM += abs(dM)/rdist  # DM/PM: bias, aDM/PM: deviation per rdist
+    FV_(CoF.get(), L.dTT,L.c,L.r)
     return L
 
 def comp_F(_F, F, nF, ir=0, rL=None, j=None):
@@ -300,13 +310,13 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
                     G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]
     if G_:
-        G_ = comb_G_(root, G_, {L for G in G_ for L in G.R_}, root.Lt.r,_j)
+        G_ = comb_G_(root, G_, {L for G in G_ for L in G.R_}, _r=root.Lt.r,_j=_j)
     return G_
 
 def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
 
     G = CN(root=root, wTT=wTT); G.R_ = R_
-    if isinstance(Ft[0], list): Ft= [sum2F(F_,G,nF=nF,core_=Ft[0]) if F_ else [] for F_,nF in zip(Ft, ('Nt','Lt','Bt'))]
+    if isinstance(Ft[0], list): Ft= [sum2F(F_,G,nF=nF,core_=Ft[0]) if F_ else CF(nF=nF) for F_,nF in zip(Ft, ('Nt','Lt','Bt'))]
     for F,nF in zip(Ft, ('Nt','Lt','Bt')): F.root=G; F.wTT = G.wTT; setattr(G, nF, F)
     Nt, Lt, Bt = Ft
     for N in (N_:= Nt.N_):
@@ -463,7 +473,7 @@ def m_func(m_, wT=wT):  # G.m / param w/o its own column
     wm_ = m_ * wT
     return (wm_.sum()-wm_) / (wT.sum()-wT)
 
-def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None):  # c|c*m -weighted sum -> CF|CL, bound to root.nF unless fuzzy C
+def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1):  # c|c*m -weighted sum -> CF|CL, bound to root.nF unless fuzzy C
 
     N = N_[0]; c_ = np.array([n.c for n in N_], dtype=float); C = c_.sum(); fC = m_ is not None
     w_ = c_ * np.array(m_) if fC else c_.copy()
@@ -495,7 +505,7 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None):  # c|c*m -w
         if nF=='Nt':
             root.yx,root.kern,root.box = F.yx,F.kern,F.box; root.span=np.hypot(*(F.box[2:]+1 -F.box[:2])) / 2  # extent, as in PP2N
             for n in N_: n.root = root
-        if Ft:=getattr(root,nF,[]): F.H = copy(Ft.H) + [Copy_(Ft, root=root)]
+        if Ft:=getattr(root,nF,[]) and nest: F.H = copy(Ft.H) + [Copy_(Ft, root=root)]
         else: [add_H(F.H, n.H, F) for n in N_]
     if not fC and nF and hasattr(root,nF): setattr(root,nF,F)  # Nt|Lt|Bt|Rt|C, not L.tF
     return F
@@ -817,7 +827,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
         tile_,tL_,C,R = fill_frame(iY, iX, elev, T)  # seed tile -> sparse higher scope tile( oH( aH
         if tile_:
             Fr = CN(wTT=ttFrm)  # concat tile C_ and G_:
-            C_ = [C for t in tile_ for C in t.C_]; sum2F(C_,Fr,nF='Ct')
+            if (C_ := [C for t in tile_ for C in t.C_]): sum2F(C_,Fr,nF='Ct')
             G_ = comb_G_(Fr, [g for t in tile_ for g in t.N_], [], tL_)
             m,_, c,r = sum_vt(G_, fm=1)  # C_ support is in G_
             if gv_(m * (c/(r+1))- avX):  # xcomp unpacked tiles
@@ -861,8 +871,8 @@ def comb_G_(root, G_,rL_,tL_=[], _r=1,_j=0):  # flat merge of root Gs connected 
             if L.nt[0] in N_ and L.nt[1] in N_: L_ += [L]  # internal
             elif L.m > ave: R_ += [L]  # +ve external
             else: B_ += [L]  # perimeter contrast
-        oG_ += [Ft2G([N_,L_,B_], R_,root,ttcN,_r,_j)]  # merged
-    root.Nt.N_ = oG_  # flat: same level
+        oG_ += [Ft2G([N_,L_,B_], R_,root,ttcN,_r,_j)]
+    sum2F(oG_, root, nF='Nt', nest=0)  # flat: same level
     return oG_
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
