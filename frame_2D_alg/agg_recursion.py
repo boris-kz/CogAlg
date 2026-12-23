@@ -60,7 +60,7 @@ Frmw_,Xw_,Trcw_,Nw_,Fw_,Ew_,cNw_,cCw_,cPw_,sGw_,Bacw_,Prjw_,Vctw_ = ttFrm[0],ttX
 p___,m___,gc__ = [],[],[]  # |par|, G.m-par: [der][clus][par], gc__: [der][clus]
 d___,cc__ = [],[]  # |dpar|: [der][comp][par], cc__: [der][comp]
 mass__,avad__,acov__ = [],[],[]  # [der][par], acov__: evidence for mass__/_span
-_span,avdist, rvM, aDM,DM,PM = 0,0,ave, 0,0,0  # rvM: rational deviation or decay
+avdist, rvM, aDM,DM,PM,Dist = 0,ave, 0,0,0,0  # rvM: rational deviation or decay
 
 def mT___(N, _j):  # per comparand: |params| per dLev vs its G.m without that param's column
     if not hasattr(N,'mt_'): return  # no Lt | Bt: no estimate
@@ -167,8 +167,18 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
     m = val_(ddTT,Nw_)
     if N.typ:
         if N.E_ or _N.E_:  # C scope > G scope, Cs compete for Ns within tile, comp,clust x tile only
-            if m > ave: add2F(_N,N, merge=1)  # draft, recompute _N as centroid?
-            elif gv_(m*(c/r) * (len(pairs:= list(product(N.E_ or [N], _N.E_ or [_N]))-1)*wL) - avX):
+            if not (rolp := len((E:=set(_N.E_) & set(N.E_))) / len(E_)) and m > ave:  # 0 across tiles, for cross tiles' Cs only
+                E_ = _N.E_+N.E_
+                C = sum2F(E_, nF='C'); C.E_ = E_  # provisional
+                rt_,rt1_,rt2_ = [[(n,nm) for n in c.E_ if (nm:= val_(base_comp(c,n,_j,fder=0)[0], cCw_)) * (n.c/n.r) > avcC] for c in (C,_N,N)]
+                V,_V = [sum(nm*n.c/n.r for n,nm in nt_) for nt_ in (rt_, rt1_+rt2_)]
+                if V - _V > 0:  # merged > original
+                    n_,m_ = map(list, zip(*rt_)); C = sum2F(n_, rL, m_, nF='C')
+                    for n in E_: n.root_ = [rt for rt in n.root_ if rt[0] not in (_N,N,C)]  # remove from pruned n or included n (included n will be readd in line below)
+                    for n,nm in rt_: n.root_ += [[C,nm]]   
+                    for n in _N,N: n.c = 0; n.E_ = []; # merged
+                    if N in rL.C_: sum2F([c for c in rL.C_ if c], rL, nF='Ct', nest=0)
+            elif gv_(m*(c/r) * ((len(pairs:= list(product(N.E_ or [N], _N.E_ or [_N])))-1)*wL) - avX):
                  cross_comp(L, proj_L_(pairs, r,_j=_j), r,_j=_j)
         elif gv_(m *(c/r) - avF):  # fork spec, not for Cs?
             for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
@@ -496,7 +506,7 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1):  # 
         if nF=='Nt':
             root.yx,root.kern,root.box = F.yx,F.kern,F.box; root.span=np.hypot(*(F.box[2:]+1 -F.box[:2])) / 2  # extent, as in PP2N
             for n in N_: n.root = root
-        if Ft:=getattr(root,nF,[]) and nest: F.H = copy(Ft.H) + [Copy_(Ft, root=root)]
+        if (Ft:=getattr(root,nF,[])) and nest: F.H = copy(Ft.H) + [Copy_(Ft, root=root)]
         else: [add_H(F.H, n.H, F) for n in N_]
     if not fC and nF and hasattr(root,nF): setattr(root,nF,F)  # Nt|Lt|Bt|Rt|C, not L.tF
     return F
@@ -643,8 +653,8 @@ def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N p
         # A: vector to the other node, |A| = dist:
     cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment
     iTT, eTT, c = np.zeros((2,8)),np.zeros((2,8)), 0
-    for L in N.L_+N.B_: c+= proj_TT(L, cos_d, dist/N.span, iTT)  # member links: N's scale
-    for L in N.rim:     c+= proj_TT(L, cos_d, dist/L.span, eTT)  # N's level: own span
+    for L in N.L_+N.B_: c+= proj_TT(L, dist/N.span, iTT)  # member links: N's scale
+    for L in N.rim:     c+= proj_TT(L, dist/L.span, eTT)  # N's level: own span
     pTT = (iTT + eTT) / (c or eps)  # proj int,ext Ls
     FV_(CoF.get(), pTT, c, _r)
     return pTT, c

@@ -88,7 +88,7 @@ class CBlob(CBase):
         blob.yx = np.array(list(map(np.mean, zip(*blob.yx_))))
         frame = blob.root
         I, G, Dy, Dx = frame.kern
-        *_, i, dy, dx, g = blob.latuple
+        i, g, dy, dx, *_ = blob.latuple
         I += i; G += g; Dy += dy; Dx += dx
         frame.kern = np.array([I, G, Dy, Dx])
         frame.N_ += [blob]
@@ -98,7 +98,7 @@ class CBlob(CBase):
             del blob.adj_  # prevents circular assignment
         # edges are unpacked so adjacents have to be assigned to slices) PPs as higher-order Alt_, probably not worth it
     @property
-    def G(blob): return blob.latuple[-1]
+    def G(blob): return blob.latuple[1]
     @property
     def yx_(blob): return list(blob.dert_.keys())
 
