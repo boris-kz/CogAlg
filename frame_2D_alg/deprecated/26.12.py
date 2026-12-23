@@ -1291,3 +1291,23 @@ def comb_C_(root, C_,tL_, _r=1,_j=0):  # fuse matching Cs of adjacent tiles, tra
     sum2F(oC_, root, nF='Ct')
     return oC_
 
+def proj_L_1(pairs, r, _j=0):
+
+    pL_ = []
+    for _N,N in pairs:
+        if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or N in _N.E_ or _N in N.E_ or N in _N.C_ or _N in N.C_:
+            continue  # same-composition and not already in counter-elements or Cs:
+        dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2
+        Dec = rvM ** (rdist:= (dist:= np.hypot(*dy_dx)) / ((_N.span+N.span)/2))  # terminal decay
+        dec = (1-Dec)/ -np.log(Dec)  # mean decay
+        TT = np.mean([(n.Rt if n.Rt.c else n).dTT for n in (_N,N)], axis=0)  # ext|int proj mean
+        if N.nt: TT[0] = abs(TT[1]) - avd  # project contrast in der+?
+        tTT = np.array([TT[0]*Dec,TT[1]])  # terminal dTT
+        # or select for gap vpM integral: grows faster than pM because decay increases with distance?
+        if (pM:= val_(TT,Nw_) *dec *rdist *(lc/(lr+r))) > avPrj:  # gap integral, max @ marginal cert, refine estimate:
+            _tt,_mt,_c = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
+            tt, mt, c = proj_N(N,dist, dy_dx, r,N.c,_j)
+            pM = val_([(mt*c +_mt*_c) /(C:=_c+c)], Nw_) * rdist * lc
+            tTT = (tt*c +_tt*_c) / C
+        pL_ += [[dist, dy_dx,_N,N, lc,lr, tTT, pM]]  # projection, criterion
+    return pL_
