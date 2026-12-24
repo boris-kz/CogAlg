@@ -60,7 +60,7 @@ Frmw_,Xw_,Trcw_,Nw_,Fw_,Ew_,cNw_,cCw_,cPw_,sGw_,Bacw_,Prjw_,Vctw_ = ttFrm[0],ttX
 p___,m___,gc__ = [],[],[]  # |par|, G.m-par: [der][clus][par], gc__: [der][clus]
 d___,cc__ = [],[]  # |dpar|: [der][comp][par], cc__: [der][comp]
 mass__,avad__,acov__ = [],[],[]  # [der][par], acov__: evidence for mass__/_span
-avdist, rvM, aDM,DM,PM,Dist = 0,ave, 0,0,0,0  # rvM: rational deviation or decay
+rvM, aDM,DM,PM, Dist,LC, avdist = ave, 0,0,0, 0,0,1  # rvM: rational deviation or decay
 
 def mT___(N, _j):  # per comparand: |params| per dLev vs its G.m without that param's column
     if not hasattr(N,'mt_'): return  # no Lt | Bt: no estimate
@@ -84,7 +84,8 @@ def sum_vt(N_, fr=0, fm=0, wTT=wTT):  # c-weighted mean dTT,r of CN|CF list, + m
 
 def FV_(F, tt,c,r):  # combine m,d per oF
     tF = oF_[F.nF]; tF.c += c
-    V = val_(tt,tF.wTT[0]) * (c/r); tF.V_ += [V]; return V
+    V = (val_(tt, tF.wTT[0]) if isinstance(tt,np.array) else tt) * (c/r)
+    tF.V_ += [V]; return V
 
 def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to the sum, recompute to convergence
 
@@ -147,7 +148,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
     return G_ # composition flag
 
-def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=None):  # _j: index in dH if spec
+def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=0):  # _j: index in dH if spec
 
     L = CN(typ=1, nt=[_N,N], c=c,r=r,root=rL)
     if full:
@@ -163,23 +164,13 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
         if A is not None and rL is not None and rL.nt and rL.angl:
             Ry,Rx = (rL.nt[0].yx - rL.nt[1].yx) * rL.angl[1]  # parent direction in image coords, any depth
             Ay,Ax = A; R=np.hypot(Ry,Rx); L.angl= [np.array([Ay*Rx-Ax*Ry, Ax*Rx+Ay*Ry]) /R, np.sign(ddTT[1] @ ttN[1])]  # turn from parent, own polarity
-    if full: ddTT = (ddTT+dTT)/2  # meam
+    if full: ddTT = (ddTT+dTT) / 2
     m = val_(ddTT,Nw_)
     if N.typ:
-        if N.E_ or _N.E_:  # C scope > G scope, Cs compete for Ns within tile, comp,clust x tile only
-            if not (rolp := len((E:=set(_N.E_) & set(N.E_))) / len(E_)) and m > ave:  # 0 across tiles, for cross tiles' Cs only
-                E_ = _N.E_+N.E_
-                C = sum2F(E_, nF='C'); C.E_ = E_  # provisional
-                rt_,rt1_,rt2_ = [[(n,nm) for n in c.E_ if (nm:= val_(base_comp(c,n,_j,fder=0)[0], cCw_)) * (n.c/n.r) > avcC] for c in (C,_N,N)]
-                V,_V = [sum(nm*n.c/n.r for n,nm in nt_) for nt_ in (rt_, rt1_+rt2_)]
-                if V - _V > 0:  # merged > original
-                    n_,m_ = map(list, zip(*rt_)); C = sum2F(n_, rL, m_, nF='C')
-                    for n in E_: n.root_ = [rt for rt in n.root_ if rt[0] not in (_N,N,C)]  # remove from pruned n or included n (included n will be readd in line below)
-                    for n,nm in rt_: n.root_ += [[C,nm]]   
-                    for n in _N,N: n.c = 0; n.E_ = []; # merged
-                    if N in rL.C_: sum2F([c for c in rL.C_ if c], rL, nF='Ct', nest=0)
-            elif gv_(m*(c/r) * ((len(pairs:= list(product(N.E_ or [N], _N.E_ or [_N])))-1)*wL) - avX):
-                 cross_comp(L, proj_L_(pairs, r,_j=_j), r,_j=_j)
+        if N.E_ or _N.E_:  # C scope > G scope, Cs compete for Ns in-tile, comp,clust x-tile only
+            if m > ave: add2F(_N,N, merge=1)
+            elif gv_(m*(c/r) * (len(pair_:= list(product(N.E_ or [N], _N.E_ or [_N]))-1)*wL) - avX):
+                 cross_comp(L, proj_L_(pair_, r,_j=_j), r,_j=_j)
         elif gv_(m *(c/r) - avF):  # fork spec, not for Cs?
             for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
                 if _Ft and Ft:  # dFt -> L.Ft
@@ -190,13 +181,13 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=No
     L.dTT = ddTT; L.m = val_(ddTT,Nw_)
     if full:
         for n,_n in (_N,N),(N,_N): n.rim += [L]
-    L.M = span * (1+L.m)/2 * (1-rvM) ** (span/avdist /2) * c  # decay from two known ends
+    L.M = span * ((1+L.m)/2 * rvM) ** (span/avdist /2) * c  # decay from two known ends
     if pLM:
-        dM = L.M - pLM; adM = abs(dM)  # per span vs terminal, use as function gain?
-        dm = (L.m - val_([pmT],Nw_)) *c  # terminal
-        global PM, aDM, DM, Dist
-        DM += dm; aDM += abs(dm); PM += pLM / span; Dist += span  # link span in pixels
-    FV_(CoF.get(), L.dTT,L.c,L.r)
+        pm = val_([pmT],Nw_) / rvM ** (span/avdist)  # proj m of proj TTs?
+        dm = (L.m - pm) * c
+        global PM, aDM, DM, Dist, LC
+        DM += dm; aDM += abs(dm); PM += pm*c; Dist += span*c; LC += c  # avdist = Dist / PM, all weighted?
+    FV_(CoF.get(),abs(L.M-pLM), L.c,L.r)  # function gain=dM, replace TT in all oFs?
     return L
 
 def comp_F(_F, F, nF, ir=0, rL=None, j=None):
@@ -522,7 +513,7 @@ def add2F(F,f, merge=0, fH=1, fFt=0):  # unpack for batching in sum2F
         if isinstance(F,CoF) and isinstance(f,CoF): F.fw=f.m
     F.m = val_(F.dTT)
     if merge <2:
-        F.N_ += (f.N_ if merge else [f]); F.E_ += f.E_
+        F.N_ += (f.N_ if merge else [f]); F.Ct = sum2F(F.E_+f.E_, F, nF='Ct')  # refine E_ to new Ct?
     if F.nF=='Lt':
         F.M = sum(L.M for L in set(F.N_))
         if (R:= F.root) is not None:  # rng+ merge into root.Lt, skip dF: no root, full=0 links have no angl
@@ -618,8 +609,8 @@ def proj_L_(pairs, r, _j=0):
             continue  # same-composition and not already in counter- elements|Cs:
         dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2
         dist = np.hypot(*dy_dx); nspan = (_N.span+N.span) /2
-        Dec = (1-rvM)** (dist / avdist)  # / Rt, 1 at dist=0
-        dec = (1-rvM)** (dist / nspan)  # / n.dTT
+        Dec = rvM ** (dist / avdist)  #/ Rt, 1 @ dist=0
+        dec = rvM ** (dist / nspan)  #/ n.dTT
         m_,d_,C = 0,0,0
         for n in (_N,N):  # ext + int:
             m_ += n.Rt.dTT[0]*n.Rt.c *Dec + n.Lt.dTT[0]*n.c *dec  # only m decays
@@ -629,8 +620,8 @@ def proj_L_(pairs, r, _j=0):
         if N.nt:  # relative contrast in der+?
             ad_ = abs(pTT[1]); avad_ = avad__[_j] + avad__[_j+1]
             pTT[0] = Dec * ad_ / (avad_+ad_)
-        pM = dist * (Dec + val_(pTT,Nw_)) /2 * lc  # (1+m)/2 * Dec
-        if pM /(lr+r) > avPrj:  # refine pTT:
+        pM = dist * (1+ val_(pTT,Nw_))/2 * Dec**.5 * lc  # pm Dec with bilateral pTT Dec, 1 @ dist=0?
+        if pM/(lr+r) > avPrj:  # refine pTT:
             _tt,_c = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
             tt, c = proj_N(N,dist, dy_dx, r,N.c,_j)
             pTT = (tt*c +_tt*_c) / (_c+c)
@@ -641,12 +632,11 @@ def proj_L_(pairs, r, _j=0):
 def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
 
     def proj_TT(L, rdist, pTT):  # accumulate L|N' pTT with iTT|eTT internally
-        m_,d_ = L.dTT; ad_ = np.abs(d_)
-        Dec = (1-rvM) ** rdist  # terminal decay
         avad_ = avad__[j] + avad__[j+1]  # L.dTT[1] = d + dd: dLevs j and j+1
         cos_d = L.angl[0].dot(A) / ((np.hypot(*L.angl[0]) * dist) or eps)  # L x gap alignment?
+        m_,d_ = L.dTT; ad_ = np.abs(d_)
         rd_ = ad_ * abs(cos_d) * (rdist-1) / (avad_+ad_)  # |d| added past L.span, same loss both ways
-        dm_ = m_ * (1 - Dec/(1+rd_))  # loss @ dist
+        dm_ = m_ * (1- rvM**rdist / (1+rd_))  # loss @ dist
         TT = np.array([m_-dm_, d_+ np.where(d_<0,-dm_,dm_) * avad_])  # val match->diff, in param units
         pTT += TT * L.c
         return L.c  # contributing mass
@@ -789,13 +779,15 @@ def vect_edge(T, rV=1):  # T=tile, PP_ cross_comp and floodfill to init focal fr
                         if N.B_:
                             PPd_ = list({B.root for B in N.B_}); N.Bt = sum2F(PPd_, nF='Bt')
                             N.Bt.N_ = PPd_; [setattr(B,'root',N.Bt) for B in PPd_]
-                    tt,c,r = sum_vt(N_)
-                    if gv_(val_(tt,Vctw_) * (c/3) * ((len(PPm_)-1)*wL) - avVct):
+                    m,tt,c,r = sum_vt(N_, fm=1, wTT=ttVct); C += c
+                    if gv_(m * (c/3) * ((len(PPm_)-1)*wL) - avVct):
                         G_,TT,c,R = trace_edge([F2N(N) for N in N_], G_,TT,c,3,T)  # flatten B_-mediated Gs
-                    C += c  # after c adds new value from trace_edge
     if G_:
         FV_(CoF.get(), TT, C,1)
-        return Ft2G((G_,[],[]),[],T,ttVct,R)  # return sub-PPs?
+        T = Ft2G((G_,[],[]), [],T,ttVct,R)  # tile, T.N_= G_
+        if gv_(T.m * (T.c/(T.r+1)) * ((len(G_)-1)*wL) - avX):
+            cross_comp(T, proj_L_(combinations(G_,2),R), R)  # base in-tile xcomp, across edges
+        return T
 
 def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
 
@@ -836,9 +828,10 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
             if C_:= [C for t in tile_ for C in t.C_]: sum2F(C_,Fr,nF='Ct')
             G_ = comb_G_(Fr, [g for t in tile_ for g in t.N_], [],tL_)
             m,_, c,r = sum_vt(G_, fm=1)  # C_ support is in G_
-            if gv_(m * (c/(r+1))- avX):  # xcomp unpacked tiles
-                pair_= chain(combinations(G_,2), product(G_,C_),((_C,C) for _t,t in combinations(tile_,2) for _C,C in product(_t.C_,t.C_)))
-                if cross_comp(Fr, proj_L_(pair_, r),r):  # compare pairs from different tiles only
+            if gv_(m * (c / (r + 1)) - avX):  # xcomp unpacked tiles
+                GG_ = [(_G,G) for _G,G in combinations(G_,2) if not any(_G in t.N_ and G in t.N_ for t in tile_)]
+                pair_= chain(GG_, product(G_,C_), combinations(C_,2))  # G_ x-tile only, C_ also in-tile?
+                if cross_comp(Fr, proj_L_(pair_,r), r):
                     if ffb: Fr, aTT,oTT, aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH, ffb=1 in main, not in side tiles
                     elev += 1; T=Fr  # next-extension seed
                 else: break
@@ -884,7 +877,7 @@ def comb_G_(root, G_,rL_,tL_=[], _r=1,_j=0):  # flat merge of root Gs connected 
 
 def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fork: reform oF_ on cross-regime drift
 
-    global ave,avd,rvM,aDM,DM,PM, oF_,nF_,iF_, p___,m___,gc__, d___,cc__,acov__,Dist,avdist, avFrm,avX,avTrc,avN,avF,avE,avcN,avcC,avcP,avsG,avBac,avPrj,avVct
+    global ave,avd,rvM,aDM,DM,PM,Dist,LC,avdist, avFrm,avX,avTrc,avN,avF,avE,avcN,avcC,avcP,avsG,avBac,avPrj,avVct, oF_,nF_,iF_, p___,m___,gc__, d___,cc__,acov__
 
     def Mass_(Dec):  # per dLev: avad from comps, mass from clusters
         for p__,m__,gc_,d__,cc_, mass_,avad_,acov_ in zip(p___,m___,gc__,d___,cc__, mass__,avad__,acov__):
@@ -908,10 +901,9 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
         aL= aLev; dTT = aL.dTT-_TT; _TT=aL.dTT; dc= aL.c-_ac; dr= aL.r-_ar  # draft
         ave = val_(_TT)  # filters *= ave
         avFrm,avX,avTrc,avN,avF,avE,avcN,avcC,avcP,avsG,avBac,avPrj,avVct = [ave*c/w for c,w in zip(cF_,wF_)]  # / aLev?
-        Dec = rvM** (frame.span/avdist)   # mean L distance
-        Mass_(Dec)
-        rvM = aDM / (PM+aDM); avdist = Dist/PM  # relative M adjustment, 0:1, DM: bias / rdist only
-        aDM= PM= DM= Dist= 0
+        Mass_(rvM ** (frame.span/avdist))  # decay
+        rvM = PM/ (PM+aDM); avdist = Dist / LC  # relative M adjustment, 0:1, DM: bias / rdist only
+        aDM = PM= DM= LC= Dist= 0
         p___,m___,gc__,d___,cc__ = ([[[] for _ in mass__] for _ in range(5)])
         if oLev := dFilt(frame,'oH', wBac, cBac**2, oTT):
             oL= oLev; dTT += oL.dTT- oTT; oTT=oL.dTT; dc+=oL.c-_oc; dr+=oL.r-_or
