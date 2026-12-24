@@ -38,7 +38,7 @@ def slice_edge(edge, rV=1):
         ave_I, ave_G, ave_dangle = np.array([ave_I, ave_G, ave_dangle]) / rV  # projected value change
 
     axisd = select_max(edge)
-    yx_ = sorted(axisd.keys(), key=lambda yx: edge.dert_[yx][-1])  # sort by g
+    yx_ = sorted(axisd.keys(), key=lambda yx: edge.dert_[yx][1])  # sort by g
     edge.P_ = []; edge.rootd = {}
     # form P/ local max yx:
     while yx_:
@@ -53,13 +53,13 @@ def slice_edge(edge, rV=1):
 
 def select_max(edge):
     axisd = {}  # map yx to axis
-    for (y, x), (i, gy, gx, g) in edge.dert_.items():
+    for (y, x), (i, g, gy, gx) in edge.dert_.items():
         sa, ca = gy/max(g,1e-7), gx/max(g,1e-7)
         new_max = True
         for dy, dx in [(-sa, -ca), (sa, ca)]:  # check neighbors
             _y, _x = round(y+dy), round(x+dx)
             if (_y, _x) not in edge.dert_: continue  # skip if pixel not in edge blob
-            _i, _gy, _gx, _g = edge.dert_[_y, _x]  # neighboring g
+            _i, _g, _gy, _gx = edge.dert_[_y, _x]  # neighboring g
             if g < _g:
                 new_max = False
                 break
@@ -98,7 +98,7 @@ def form_P(P, edge):
             P.yx_ += [(y,x)]; P.dert_ += [(i,g,gy,gx)]
             # for next loop:
             y += dy; x += dx
-            _y,_x,i,g,_gy,_gx = y,x,i,g,gy,gx
+            _y,_x,_i,_g,_gy,_gx = y,x,i,g,gy,gx
 
     P.yx = tuple(np.mean([P.yx_[0], P.yx_[-1]], axis=0))    # new center
     P.latT = np.maximum(np.array([I, G, Dy, Dx, M, D, L]), 1e-7)
@@ -159,12 +159,12 @@ def interpolate2dert(edge, y, x):
     for _y in y_:
         for _x in x_:
             if (_y, _x) not in edge.dert_: continue
-            i, dy, dx, g = edge.dert_[_y, _x]
+            i, g, dy, dx = edge.dert_[_y, _x]
             k = (1 - abs(_y-y)) * (1 - abs(_x-x))
             I += i*k; Dy += dy*k; Dx += dx*k; G += g*k
             K += k
     if K != 0:
-        return I/K, Dy/K, Dx/K, G/K
+        return I/K, G/K, Dy/K, Dx/K
 
 def comp_angle(_A, A):  # rn doesn't matter for angles
 

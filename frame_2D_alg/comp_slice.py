@@ -145,7 +145,7 @@ def comp_dP_(edge, M, c, avad_, mass_):  # node_- mediated: comp node.rim dPs, c
             rc = c/_c; minn = min(_c,c)
             for dP in P.rim:  # higher links
                 if dP not in edge.dP_: continue  # skip removed node links
-                verT, m, d, dc = comp_vert(_dP.verT[1], dP.verT[1]*rc, minn, avad_, mass_)
+                verT, m, d, dc = comp_vert(_dP.verT[1], dP.verT[1]*rc, minn, avad_=avad_, mass_=mass_)
                 angle = np.subtract(dP.yx,_dP.yx)  # dy,dx of node centers
                 distance = np.hypot(*angle)  # between node centers
                 # up only:
