@@ -84,7 +84,7 @@ def sum_vt(N_, fr=0, fm=0, wTT=wTT):  # c-weighted mean dTT,r of CN|CF list, + m
 
 def FV_(F, tt,c,r):  # combine m,d per oF
     tF = oF_[F.nF]; tF.c += c
-    V = (val_(tt, tF.wTT[0]) if isinstance(tt,np.array) else tt) * (c/r)
+    V = (val_(tt, tF.wTT[0]) if isinstance(tt,np.ndarray) else tt) * (c/r)
     tF.V_ += [V]; return V
 
 def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to the sum, recompute to convergence
@@ -115,7 +115,7 @@ def cent_TT(dTT, r):  # EM-like weight attr matches | diffs by their match to th
 
 def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
-    L_,N_,G_ = [],[],[]
+    L_,N_,G_,C_ = [],[],[],[]
     for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
         if _N != N:  # CN | CC in agg+
             N_ += [_N,N]  # all linked
@@ -136,15 +136,15 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
         if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC on base N_
             E_ = [[n for L in E.rim if L.typ==1 and L.m>ave for n in L.nt] for E in E_]  # one-hop CN
-            cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
+            C_ = cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
         FV_(CoF.get(), tt,c,r)  # /lev
         if dL_:= [l for l in L_ if l.typ==1 and -l.m>ave]:
             Dt = sum2F(dL_,root=root, nF='Dt'); Dt.r+=_r+1  # internal contrast
             if gv_(-Dt.m * (Dt.c/Dt.r) * ((len(dL_)-1)*wL) - avX):  # der+
                 cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
-        if G_ and gv_(root.m * (root.c/root.r) * ((len(G_)-1)*wL) - avX):  # root updated in CN and CC
-            pair_ = [(_G,G) for _G,G in combinations(G_,2) if _G not in N_ or G not in N_]  # no singles
+        if G_+C_ and gv_(root.m * (root.c/root.r) * ((len(G_+C_)-1)*wL) - avX):  # root updated in CN and CC
+            pair_ = [(_G,G) for _G,G in combinations(G_+C_,2) if _G not in N_ or G not in N_]  # no singles
             G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
     return G_ # composition flag
 
@@ -168,8 +168,8 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=0)
     m = val_(ddTT,Nw_)
     if N.typ:
         if N.E_ or _N.E_:  # C scope > G scope, Cs compete for Ns in-tile, comp,clust x-tile only
-            if m > ave: add2F(_N,N, merge=1)
-            elif gv_(m*(c/r) * (len(pair_:= list(product(N.E_ or [N], _N.E_ or [_N]))-1)*wL) - avX):
+            if N.E_ and _N.E_ and m > ave: add2F(_N,N, merge=1,_j=_j)
+            elif gv_(m*(c/r) * ((len(pair_:= list(product(N.E_ or [N], _N.E_ or [_N])))-1)*wL) - avX):  # fix to len - 1, ekse it's list - 1
                  cross_comp(L, proj_L_(pair_, r,_j=_j), r,_j=_j)
         elif gv_(m *(c/r) - avF):  # fork spec, not for Cs?
             for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
@@ -300,7 +300,7 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
             if L_:
                 m,_,c,r = sum_vt(L_,fm=1)
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
-                    G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]
+                    G_ = cluster_N(root, exemplar_(N_,r+1), r+1,c,_j) + [n for n in N_ if n.root is root]  # why not append?
     if G_:
         G_ = comb_G_(root, G_, {L for G in G_ for L in G.R_}, _r=root.Lt.r,_j=_j)
     return G_
@@ -432,7 +432,9 @@ def cluster_C(root, rN_, _C_, _r,_j):  # refine/expand C seeds through their N_ 
                 for n,m in zip(C.E_,C.m_): n.root_ += [[C,m]]
             E_= {e for C in oC_ for e in C.E_}
             L_= list({L for e in E_ for L in e.L_}); B_= list({B for e in E_ for B in e.B_})
-            root.Ct = Ft2G((oC_, L_, B_), root=root, wTT=ttcC, _r=r, _j=_j)  # skip sub+?
+            Ct = Ft2G((oC_, L_, B_), root=root, wTT=ttcC, _r=r, _j=_j)  # skip sub+?
+            if root.Ct: Ct.H = copy(root.Ct.H) + [Copy_(root.Ct, root=root)]  # without sum2F, we need manually add H now, or include this in Ft2G?
+            root.Ct = Ct
             FV_(CoF.get(), *sum_vt(oC_))
     return oC_
 
@@ -502,7 +504,7 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1):  # 
     if not fC and nF and hasattr(root,nF): setattr(root,nF,F)  # Nt|Lt|Bt|Rt|C, not L.tF
     return F
 
-def add2F(F,f, merge=0, fH=1, fFt=0):  # unpack for batching in sum2F
+def add2F(F,f, merge=0, fH=1, fFt=0,_j=0):  # unpack for batching in sum2F
 
     if F.c:
         C=F.c+f.c; _w,w = F.c/C, f.c/C; F.r = F.r*_w + f.r*w; F.c = C
@@ -513,7 +515,19 @@ def add2F(F,f, merge=0, fH=1, fFt=0):  # unpack for batching in sum2F
         if isinstance(F,CoF) and isinstance(f,CoF): F.fw=f.m
     F.m = val_(F.dTT)
     if merge <2:
-        F.N_ += (f.N_ if merge else [f]); F.Ct = sum2F(F.E_+f.E_, F, nF='Ct')  # refine E_ to new Ct?
+        F.N_ += (f.N_ if merge else [f])   
+    if fC := merge==1 and getattr(F,'E_',0) and getattr(f,'E_',0):  # merge two Cs
+        E_ = list(set(F.E_+f.E_))
+        C = sum2F(E_, nF='C'); C.E_ = E_  # provisional      
+        rt_,rt1_,rt2_ = [[(n,nm) for n in c.E_ if (nm:= val_(base_comp(c,n,_j,fder=0)[0], cCw_)) * (n.c/n.r) > avcC] for c in (C,F,f)]
+        V,_V = [sum(nm*n.c/n.r for n,nm in nt_) for nt_ in (rt_, rt1_+rt2_)]
+        if V - _V > 0:  # merged > original
+            n_,m_ = map(list, zip(*rt_)); C = sum2F(n_, F.root, m_, nF='C')
+            for n in E_: n.root_ = [rt for rt in n.root_ if rt[0] not in (F,f,C)]  # remove from pruned n or included n (included n will be readd in line below)
+            for n,nm in rt_: n.root_ += [[F,nm]]   
+            for a in ('dTT','c','r','m','w','yx','kern','span','box','N_','E_','m_','c_','F_'): setattr(F,a, getattr(C,a,[]))  # update the merged params
+            F.Ct = sum2F(F.E_,F,nF='Ct',nest=0)
+            f.c = 0; f.E_ = []; # merged 
     if F.nF=='Lt':
         F.M = sum(L.M for L in set(F.N_))
         if (R:= F.root) is not None:  # rng+ merge into root.Lt, skip dF: no root, full=0 links have no angl
@@ -523,7 +537,7 @@ def add2F(F,f, merge=0, fH=1, fFt=0):  # unpack for batching in sum2F
             for N in f.N_: N.root = F
     if fH==2: F.H += [f]  # f is F's next level
     elif fH and hasattr(F,'H') and getattr(f,'H',None): add_H(F.H, f.H, F)  # redundant to add_Nt?
-    if getattr(f,'Ct',None) and hasattr(F,'Ct'): add2F(F.Ct, f.Ct, merge=1)
+    if not fC and getattr(f,'Ct',None) and hasattr(F,'Ct'): add2F(F.Ct, f.Ct, merge=1)
     return F
 
 def add_H(H,h, root, fN=0):
@@ -641,7 +655,6 @@ def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N p
         pTT += TT * L.c
         return L.c  # contributing mass
         # A: vector to the other node, |A| = dist:
-    cos_d = (N.angl[0].dot(A) / ((np.hypot(*N.angl[0]) * dist) or eps)) * N.angl[1] if N.angl else 0  # int x ext angle alignment
     iTT, eTT, c = np.zeros((2,8)),np.zeros((2,8)), 0
     for L in N.L_+N.B_: c+= proj_TT(L, dist/N.span, iTT)  # member links: N's scale
     for L in N.rim:     c+= proj_TT(L, dist/L.span, eTT)  # N's level: own span
@@ -829,9 +842,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
             G_ = comb_G_(Fr, [g for t in tile_ for g in t.N_], [],tL_)
             m,_, c,r = sum_vt(G_, fm=1)  # C_ support is in G_
             if gv_(m * (c / (r + 1)) - avX):  # xcomp unpacked tiles
-                GG_ = [(_G,G) for _G,G in combinations(G_,2) if not any(_G in t.N_ and G in t.N_ for t in tile_)]
-                pair_= chain(GG_, product(G_,C_), combinations(C_,2))  # G_ x-tile only, C_ also in-tile?
-                if cross_comp(Fr, proj_L_(pair_,r), r):
+                if cross_comp(Fr, proj_L_(combinations(G_+C_,2), r), r):
                     if ffb: Fr, aTT,oTT, aH,oH = ffeedback(Fr,aTT,oTT,aH,oH)  # term,form oH ( aH, ffb=1 in main, not in side tiles
                     elev += 1; T=Fr  # next-extension seed
                 else: break
@@ -893,7 +904,7 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
                 mass_[:] = (mass_*acov_ + covI__.sum(0)) / eps_(acov_+acovI_)  # -1:1: prior * past evidence + epoch share * epoch evidence
                 acov_ += acovI_
     for oF in oF_:
-        if oF.V_: oF.w += sum(oF.V_) + sum(oF.gV_)  # all extensive
+        if oF.V_: oF.w += sum(oF.V_) + sum(oF.gV_); oF.V_ = []  # all extensive
     dTT = dc = dr = 0
     _ac,_ar = (aL.c,aL.r) if aL else (0,0); _oc,_or = (oL.c,oL.r) if oL else (0,0)
     # H init @ 1st term:
