@@ -142,6 +142,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             if gv_(-Dt.m * (Dt.c/Dt.r) * ((len(dL_)-1)*wL) - avX):  # der+
                 cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
+        # we update root.Nt, Dt, Lt, but never root.m?
         if G_+C_ and gv_(root.m * (root.c/root.r) * ((len(G_+C_)-1)*wL) - avX):  # root updated in CN and CC
             pair_ = [(_G,G) for _G,G in combinations(G_+C_,2) if _G not in N_ or G not in N_]  # no singles
             G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
@@ -186,7 +187,7 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=0)
         dm = (L.m - pm) * c
         global PM, aDM, DM, Dist, LC
         DM += dm; aDM += abs(dm); PM += pm*c; Dist += span*c; LC += c  # avdist = Dist / PM, all weighted?
-    FV_(CoF.get(),abs(L.M-pLM), L.c,L.r)  # function gain=dM, replace TT in all oFs?
+    FV_(CoF.get(),abs(L.M-pLM), L.c,L.r)  # function gain=dM, replace TT in all oFs? (L.M already *c, but FV_ * c again?)
     return L
 
 def comp_F(_F, F, nF, ir=0, rL=None, j=None):
@@ -345,7 +346,8 @@ def exemplar_(N_,_r):  # multi-layer non-maximum suppression -> sparse clusterin
             Inh_.update(set(N.rim))  # rim-based
         elif N.w <= avE * (_r+rdn):
             break  # rest is weaker w/o olp, trace via rims
-    if E_: FV_(CoF.get(), *sum_vt(E_))
+    if E_: 
+        oTT,oC,oR = sum_vt(E_); FV_(CoF.get(), val_(sum_vt(N_)[0]-oTT), oC,oR)
     else:  E_ = [N_[0]]; N_[0].exe=1  # no gain, no inhibition, any N can be seed
     return E_
 
@@ -379,8 +381,9 @@ def cluster_N(root, _N_, _r,_c,_j):  # fill -> G: sub+ at r+1 | Ft2G, G_ is empt
         if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
             G_ += [Ft2G([Nt,Lt,Bt], R_,root,ttcN,_r+1,_j)]  # sub+ eval
             g_ -= in_
-    if G_: G_ += list(g_); root.Nt = sum2F(G_, root, nF='Nt')  # _Nt->Nt.H, mixed composition orders
-    FV_(CoF.get(), *sum_vt(G_))  # it should compression
+    if G_: 
+        G_ += list(g_); root.Nt = sum2F(G_, root, nF='Nt')  # _Nt->Nt.H, mixed composition orders
+        oTT,oC,oR = sum_vt(G_); FV_(CoF.get(), val_(root.Nt.dTT-oTT), oC,oR)   # measure compression by difference between oTT and root.Nt.dTT?
     return G_
 
 def cluster_C(root, rN_, _C_, _r,_j):  # refine/expand C seeds through their N_ rims, add re-seeding by rejected Ns?
@@ -430,7 +433,7 @@ def cluster_C(root, rN_, _C_, _r,_j):  # refine/expand C seeds through their N_ 
             for C in oC_:
                 for n,m in zip(C.E_,C.m_): n.root_ += [[C,m]]
             sum2F(oC_, root, nF='Ct')
-            FV_(CoF.get(), *sum_vt(oC_))
+            oTT,oC,oR = sum_vt(oC_); FV_(CoF.get(), val_(sum_vt(list({n for C in oC_ for n in C.E_}))[0]-oTT), oC,oR)
     return oC_
 
 def cluster_P(_C_,root,_j):  # matrix mean shift: parallel centroid refine to pooled nodes, new _C_ per loop
@@ -455,7 +458,7 @@ def cluster_P(_C_,root,_j):  # matrix mean shift: parallel centroid refine to po
         else: break
     if C_:
         iTT,iC,iR = sum_vt(iC_); oTT,oC,oR = sum_vt(C_)
-        FV_(CoF.get(), val_(oTT-iTT), oC, oR)
+        FV_(CoF.get(), val_(oTT-iTT), oC, oR)  # compression is iTT - oTT?
     return C_
 
 def m_func(m_, wT=wT):  # G.m / param w/o its own column
@@ -735,8 +738,8 @@ def trace_edge(N_,_G_,_TT,_C, r,root):  # cluster contiguous shapes via PPs in e
             else:
                 for N in n_: N.root=root
     if val_(TT,root.wTT[0]*Trcw_) * (C/(r+1)) * ((len(G_)-1)*wL) > avTrc:
-        _G_+=G_; _TT+=TT; _C+=C  # concat in tile
-        FV_(CoF.get(), *sum_vt(_G_))
+        iG_ = copy(G_); _G_+=G_; _TT+=TT; _C+=C  # concat in tile
+        oTT,oC,oR = sum_vt(_G_); FV_(CoF.get(), val_(sum_vt(iG_ or N_)[0]-oTT), oC,oR)  # compare against prior _G_, else input N_?
     return _G_, _TT, _C, r+R/_C
 
 # comp_slice hand-off:
