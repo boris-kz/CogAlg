@@ -1311,3 +1311,24 @@ def proj_L_1(pairs, r, _j=0):
             tTT = (tt*c +_tt*_c) / C
         pL_ += [[dist, dy_dx,_N,N, lc,lr, tTT, pM]]  # projection, criterion
     return pL_
+
+def proj_N1(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
+
+    def proj_TT(L, rdist, pTT):  # accumulate L|N' pTT with iTT|eTT internally
+        avad_ = avad__[j] + avad__[j+1]  # L.dTT[1] = d + dd: dLevs j and j+1
+        cos_d = L.angl[0].dot(A) / ((np.hypot(*L.angl[0]) * dist) or eps)  # signed L x gap alignment
+        m_,d_ = L.dTT; ad_ = np.abs(d_)
+        pd_ = d_ * cos_d * dec  # proj signed d, +ve/ input increase
+        rd_ = np.where(pd_<0, -pd_, 0) / (avad_+ad_)  # loss/ input decrease
+        pm_ = m_ * dec / (1+rd_)  # terminal m
+        w = (L.c/L.r) * L.span  # c,span - proportional, as in proj_L_
+        pTT += np.array([pm_,pd_]) * w
+        return w
+    dec = avmp ** (dist/avdist)  # common decay, as in proj_L_
+    iTT,eTT, W = np.zeros((2,8)),np.zeros((2,8)), 0
+    for L in N.L_ + N.B_: W += proj_TT(L, dist/N.span, iTT)  # member links
+    for L in N.rim: W += proj_TT(L, dist/L.span, eTT)  # N level @ own span
+    pTT = (iTT+eTT)/(W or eps)  # proj int,ext Ls
+    FV_(CoF.get(), val_(pTT), W, _r)
+    return pTT, W
+

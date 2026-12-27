@@ -4,7 +4,7 @@ from copy import copy, deepcopy
 import ast; from itertools import combinations
 eps = 1e-7
 def eps_(a): return np.where(a==0, eps, a)
-ave = vM = decay = .3  # same decay for I, M,m?
+avm = vM = decay = .3  # same decay for I, M,m?
 avd = 20  # mean sum( abs(dTT[1]) * wTT[1]), the borrower
 wM,wD,wi, wI,wG,wa, wL,wS,wA = 10, 10, 20, 5, 20, 20, 2, 1, 1  # dTT weights = reversed relative ave, update from wTT_ after feedback
 wT = np.array([wM,wi, wI,wG,wa, wL,wS,wA])
@@ -158,11 +158,11 @@ def clust_oF_():  # simplified oF rim-mediated centroid clustering
     F_ = [F for F in oF_ if F or F.typ==1]  # F.typ==0 to include the prior split new oFs
     for F in F_: F.rim = []; F.w = 0; F.root_ = []
     for _F, F in combinations(F_,2):  # w = relative compression: shared / min cost, ave-commensurate
-        if (w := comp_body(_F.body, F.body)) > ave * min(_F.fc, F.fc):
+        if (w := comp_body(_F.body, F.body)) > avm * min(_F.fc, F.fc):
             _F.rim += [(F,w)]; F.rim += [(_F,w)]; _F.w += w; F.w += w
     FC_,_F_ = [],[]
     for F in F_:  # pending review: F.w is summed from all rim
-        if F.w > ave:
+        if F.w > avm:
             N_ = [F]+[f for f,_ in F.rim]; fc=sum(N.fc for N in N_)  # fc is sum of N_'s fc? But then min(C.fc, F.fc) is always F.fc
             C = CoF(N_= N_, L_= [0 for _ in F_],fc=fc); C.fin=0  # L_: dense prior w_, aligned with F_ in all Ts
             form_body(C); FC_ += [C]  # function clusters
@@ -182,16 +182,16 @@ def clust_oF_():  # simplified oF rim-mediated centroid clustering
                 if F.root_:  # rdn: sum of stronger roots w/w:
                     r = sum([w__[FC_.index(r)][r.N_.index(F)] for r in F.root_ if r in FC_ and r is not C and r.w >w])/(w or eps)
                     F.r += r; C.r += r
-                    Dv += abs(w -_w__[i][j]) - (ave+r) * F.fc
-                if w > (ave+r)*F.fc: N_ += [F]  # pending review: w > (ave +redundancy) * func cost?
+                    Dv += abs(w -_w__[i][j]) - (avm+r) * F.fc
+                if w > (avm+r)*F.fc: N_ += [F]  # pending review: w > (ave +redundancy) * func cost?
                 else: F.root_.remove(C)
             C.N_ = N_; C.L_ = w_
             if w_: C.w = np.mean(w_)
-            if sum(w_) > (ave+C.r)*C.fc: form_body(C)  # rebuild from remaining members, refine
+            if sum(w_) > (avm+C.r)*C.fc: form_body(C)  # rebuild from remaining members, refine
             else:                        C.fin = 1  # converged | weak, filtered below
         if Dv > 0:  _w__ = w__
         else: break
-    _C_ = [C for  C in FC_ if C.w > ave]  # not only converged?
+    _C_ = [C for  C in FC_ if C.w > avm]  # not only converged?
     _F_ = [F for F in oF_ if F not in (_F for C in _C_ for _F in C.N_)]; out_ = []  # recycle singletons
     for i,F in enumerate(_F_ + _C_):
         F.nF=i
@@ -359,7 +359,7 @@ def split_oF(t, oF):  # pack sub gate from gates
 
     if (isinstance(t,tuple) and t[0] in (ast.If,ast.IfExp) and isinstance(h:=t[1][0],tuple) and isinstance(h[0],tuple) and h[0][0]=='gv_'
         and not any(isinstance(n, (ast.Break, ast.Continue)) for n in ast.walk(t[2]))  # pending review: skip if block of code contains break or continue, not relevant in new split oF
-        and oF.w * sum(get_fc(p) for p in t[1]) > ave):
+        and oF.w * sum(get_fc(p) for p in t[1]) > avm):
         sub = CoF(root=oF, fc=get_fc(t), body=[t], caller_={oF}); oF_.append(sub)
         sub.fdef = split_fdef(sub, t, oF, f'oF{len(oF_)-1}')  # reform fdef
         nF_.append(sub.fdef); sub.nF = len(oF_)-1  # pending review: the split oFs have issues on the input and output argument
