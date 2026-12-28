@@ -120,7 +120,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
                 L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pLM=pLM)]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
+                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pLM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
                 if pm>avm: N.rim+=[pL]; _N.rim+=[pL]  # no -pLs in B_: decay is expected
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
@@ -148,14 +148,13 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=0):  # _j: index in dH if spec
 
-    L = CN(typ=1, nt=[_N,N], c=c,r=r,root=rL)
+    L = CN(typ=1, nt=[_N,N], c=c,r=r,root=rL,span=(span:=np.hypot(*_N.yx-N.yx)) if span is None else span)
     if full:
         dTT,ddTT = base_comp(_N,N,_j)  # N.dTT is combined from top-level forks
-        if span is None:  span = np.hypot(*_N.yx-N.yx)
         yx = np.add(_N.yx,N.yx) /2; _y,_x = _N.yx; y,x = N.yx
         box = np.array([min(_y,y),min(_x,x), max(_y,y),max(_x,x)])
         angl = [np.zeros(2) if A is None else A, np.sign(dTT[1] @ ttN[1])]
-        L.yx=yx; L.box=box; L.span=span; L.angl=angl; L.kern=(_N.kern+N.kern)/2; L.dTT = dTT+ddTT  # for comp_F
+        L.yx=yx; L.box=box; L.angl=angl; L.kern=(_N.kern+N.kern)/2; L.dTT = dTT+ddTT  # for comp_F
     else:
         L.dTT = ddTT = comp_dT(_N.dTT[1], N.dTT[1], c, _j + 1)  # 1st der only, no M,D,ext,kern
         L.yx = np.add(_N.yx, N.yx) / 2
@@ -177,14 +176,15 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pLM=0)
         ddTT,C,R = sum_vt(dF_); L.r = (L.r*L.c + R*C) / (L.c+C); L.c+=C
     if full: ddTT += dTT
     L.dTT = ddTT; L.m = val_(ddTT,Nw_)
+    L.M = L.m * L.c * (span/avdist * avmp / 2) * span  # /2 to get mean across the span?
     if full:
         for n,_n in (_N,N),(N,_N): n.rim += [L]
     if pLM:
-        pm = val_([pmT],Nw_) / avmp ** (span/avdist)  # proj m of proj TTs?
+        pm = val_([pmT],Nw_)  # already decayed?
         dm = (L.m - pm) * c
         global PM, aDM, DM, Dist, LC
         DM += dm; aDM += abs(dm); PM += pm*c; Dist += span*c; LC += c  # avdist = Dist / PM, all weighted?
-    tF=oF_[CoF.get().nF]; tF.c+=L.c; tF.r+=L.r; tF.V_+=[L.m*L.c*(span/avdist)-pLM]
+    tF=oF_[CoF.get().nF]; tF.c+=L.c; tF.r+=L.r; tF.V_+=[L.M-pLM]
     return L
 
 def comp_F(_F, F, nF, ir=0, rL=None, j=None):
@@ -556,7 +556,7 @@ def Copy_(N, root=None, r=1, cls=None, init=0, typ=None, froot=0):
              N_=copy(N.N_), L_=copy(N.L_))
     if hasattr(N, 'w'): a['w'] = N.w
     if getattr(N,'nt',None): a['nt'] = copy(N.nt)
-    if isinstance(N, CN): a.update(yx=copy(N.yx), kern=copy(N.kern), span=N.span, angl=[copy(N.angl[0]), N.angl[1]] if N.angl else None)
+    if isinstance(N, CN): a.update(M=N.M,yx=copy(N.yx), kern=copy(N.kern), span=N.span, angl=[copy(N.angl[0]), N.angl[1]] if N.angl else None)
     if hasattr(N, 'root_'): a.update(root_=copy(N.root_))  # CC
     if isinstance(N,CoF): a.update(call_=copy(N.call_), typ_=copy(N.typ_) if hasattr(N,'typ_') else [], fw=N.fw if hasattr(N,'fw') else 0, fc=N.fc,fr=N.fr)
     C = cls(**a)
@@ -619,13 +619,13 @@ def proj_L_(pairs, r, _j=0):
         pTT *= (dec := avmp**rdist) / W  # decayed mean
         if N.nt:  # val = contrast in der+
             ad_ = abs(pTT[1]); pTT[0] *= ad_/ (avad__[_j]+avad__[_j+1] + ad_)
-        pM = (pm:= val_(pTT,Nw_)) * dist * lc  # need a mean over the dist?
+        pM = (pm:= val_(pTT,Nw_)) * (S := rdist * avmp / 2 * dist) * lc  # S = distance weighting
         if pM / (lr+r) > avPrj:  # refine pTT:
             _tt,_w = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
             tt, w = proj_N(N,dist, dy_dx, r,N.c,_j)
             pTT = (tt*w +_tt*_w) / (_w+w)  # *= span in proj_TT
-            pM = (pm:= val_(pTT,Nw_)) * dist * lc
-        comp_V = (pm - avm) * (1-dec) * dist * lc
+            pM = (pm:= val_(pTT,Nw_)) * S * lc
+        comp_V = (pm - avm) * (1-dec) * S * lc
         pL_ += [[dist, dy_dx,_N,N, lc,lr, pTT, pm, pM, comp_V]]  # projection, criteria
     return pL_
 
