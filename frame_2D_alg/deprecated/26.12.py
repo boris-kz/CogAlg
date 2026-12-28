@@ -1332,3 +1332,6 @@ def proj_N1(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N 
     FV_(CoF.get(), val_(pTT), W, _r)
     return pTT, W
 
+def FV_(F, v,c,r):  # value per oF: proj/ clust, correction/ comp?
+    tF = oF_[F.nF]; tF.c += c; tF.r += r; tF.V_ += [V:= v * (c/r)]
+    return V

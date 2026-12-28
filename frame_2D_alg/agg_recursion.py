@@ -113,16 +113,15 @@ agg+ and der+-> secondary compression?
 def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
     L_,N_,G_,C_ = [],[],[],[]
-    for dist, dy_dx, _N,N, lc,lr, pTT,pLM in pL_:
+    for dist, dy_dx, _N,N, lc,lr, pTT,pm,pLM, cV in pL_:
         if _N != N:  # CN | CC in agg+
             N_ += [_N,N]  # all linked
-            rdist = dist/avdist; Dec = avmp**rdist; pm = val_(pTT,Nw_)/Dec  # divide Dec to recover the predicted match
-            if fall or pm * rdist * (1-Dec) > avN * (_r+lr):  # additive M: proj m*c, sum/span, * global correction rate
+            if fall or cV/ (_r+lr) > avN:  # additive comp value
                 L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pLM=pLM)]
             elif not dF:  # += prelink
-                m = val_(pTT,Nw_); _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=m,c=lc,r=lr,span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
-                if m>avm: N.rim+=[pL]; _N.rim+=[pL]  # no -pLs in B_: decay is expected
+                _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
+                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
+                if pm>avm: N.rim+=[pL]; _N.rim+=[pL]  # no -pLs in B_: decay is expected
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
         if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
@@ -617,16 +616,17 @@ def proj_L_(pairs, r, _j=0):
                     if t is n.Bt: tt[0] *= n.Lt.dTT[0]  # Bt borrow from lm_
                     elif t is n.Lt: tt[0] *= 1-n.Bt.dTT[0]  # Lt lend to md_
                 pTT += tt
-        pTT *= avmp**rdist / W  # mean, terminal decay
+        pTT *= (dec := avmp**rdist) / W  # decayed mean
         if N.nt:  # val = contrast in der+
             ad_ = abs(pTT[1]); pTT[0] *= ad_/ (avad__[_j]+avad__[_j+1] + ad_)
-        pM = val_(pTT,Nw_) * rdist * lc  # pTT is already decayed above?
+        pM = (pm:= val_(pTT,Nw_)) * dist * lc  # need a mean over the dist?
         if pM / (lr+r) > avPrj:  # refine pTT:
             _tt,_w = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
             tt, w = proj_N(N,dist, dy_dx, r,N.c,_j)
-            pTT = (tt*w +_tt*_w) / (_w+w)  # *=span in proj_TT
-            pM = val_(pTT, Nw_) * rdist * lc
-        pL_ += [[dist, dy_dx,_N,N, lc,lr, pTT, pM]]  # projection, criterion
+            pTT = (tt*w +_tt*_w) / (_w+w)  # *= span in proj_TT
+            pM = (pm:= val_(pTT,Nw_)) * dist * lc
+        comp_V = (pm - avm) * (1-dec) * dist * lc
+        pL_ += [[dist, dy_dx,_N,N, lc,lr, pTT, pm, pM, comp_V]]  # projection, criteria
     return pL_
 
 def proj_N(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
@@ -837,8 +837,7 @@ def frame_H(image, iY,iX, Y,X, rV, elev=1, max_elev=4, ffb=0):
                 else: break
             else: break
         else: break
-    if Fr: 
-        tF=oF_[CoF.get().nF]; tF.c+=Fr.c; tF.r+=Fr.r; tF.V_+=[val_(Fr.dTT)*(Fr.c/Fr.r)]
+    if Fr: tF=oF_[CoF.get().nF]; tF.c+=Fr.c; tF.r+=Fr.r; tF.V_+=[val_(Fr.dTT)*(Fr.c/Fr.r)]
     return Fr if max_elev > 1 else T  # base tile if no elevation
 
 def comb_G_(root, G_,rL_,tL_=[], _r=1,_j=0):  # flat merge of root Gs connected by +ve seam Ls, transitive
