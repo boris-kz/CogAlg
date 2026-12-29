@@ -1292,24 +1292,31 @@ def comb_C_(root, C_,tL_, _r=1,_j=0):  # fuse matching Cs of adjacent tiles, tra
     return oC_
 
 def proj_L_1(pairs, r, _j=0):
-
     pL_ = []
     for _N,N in pairs:
         if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or N in _N.E_ or _N in N.E_ or N in _N.C_ or _N in N.C_:
-            continue  # same-composition and not already in counter-elements or Cs:
-        dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2
-        Dec = rvM ** (rdist:= (dist:= np.hypot(*dy_dx)) / ((_N.span+N.span)/2))  # terminal decay
-        dec = (1-Dec)/ -np.log(Dec)  # mean decay
-        TT = np.mean([(n.Rt if n.Rt.c else n).dTT for n in (_N,N)], axis=0)  # ext|int proj mean
-        if N.nt: TT[0] = abs(TT[1]) - avd  # project contrast in der+?
-        tTT = np.array([TT[0]*Dec,TT[1]])  # terminal dTT
-        # or select for gap vpM integral: grows faster than pM because decay increases with distance?
-        if (pM:= val_(TT,Nw_) *dec *rdist *(lc/(lr+r))) > avPrj:  # gap integral, max @ marginal cert, refine estimate:
-            _tt,_mt,_c = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
-            tt, mt, c = proj_N(N,dist, dy_dx, r,N.c,_j)
-            pM = val_([(mt*c +_mt*_c) /(C:=_c+c)], Nw_) * rdist * lc
-            tTT = (tt*c +_tt*_c) / C
-        pL_ += [[dist, dy_dx,_N,N, lc,lr, tTT, pM]]  # projection, criterion
+            continue  # same-composition and not already in counter-elements | Cs:
+        dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2; dist = np.hypot(*dy_dx); rdist = dist/avdist
+        pTT,W = np.zeros((2,8)),0
+        for n in (_N,N):  # bilateral projection
+            for t in n.Rt,n.Bt,n.Lt:  # ext, boundary, int Ls
+                w = (t.c/t.r)* t.span; W+=w; tt= t.dTT*w  # * c * span
+                if n.Bt:
+                    if t is n.Bt: tt[0] *= n.Lt.dTT[0]  # Bt borrow from lm_
+                    elif t is n.Lt: tt[0] *= 1-n.Bt.dTT[0]  # Lt lend to md_, cancels-out but shouldn't
+                pTT += tt
+        pTT *= (dec := avmp**rdist) / W  # decayed mean
+        if N.nt:  # val = contrast in der+
+            ad_ = abs(pTT[1]); pTT[0] *= ad_/ (avad__[_j]+avad__[_j+1] + ad_)
+        pM = (pm:= val_(pTT,Nw_)) * dist * lc  # need a mean over the dist?
+        if pM / (lr+r) > avPrj:  # refine pTT:
+            _tt,_w = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
+            tt, w = proj_N(N,dist, dy_dx, r,N.c,_j)
+            pTT = (tt*w +_tt*_w) / (_w+w)  # norm in proj_TT
+            pM = (pm:= val_(pTT,Nw_)) * dist * lc
+        mdec = (1-dec) /-np.log(dec)  # mean dec
+        compV = (pm-avm) * (1-mdec) * dist * lc
+        pL_ += [[dist, dy_dx,_N,N, lc,lr, pTT, pm, pM, compV]]  # projection, criteria
     return pL_
 
 def proj_N1(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N projection val, add pN if comp_pN?
