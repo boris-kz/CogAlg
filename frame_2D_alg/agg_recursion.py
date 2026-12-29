@@ -116,7 +116,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
     for dist, dy_dx, _N,N, lc,lr, pTT,pm,pM in pL_:
         if _N != N:  # CN | CC in agg+
             N_ += [_N,N]  # all linked
-            if fall or pM/ (_r+lr) > avN:  # additive comp value
+            if fall or (pm > avm and pM/(_r+lr) > avN):  # additive comp value
                 L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
@@ -128,10 +128,11 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
         for N in (N_:=list(set(N_))):
             mT___(N,_j)
             if N.rim: sum2F(N.rim, N, nF='Rt')
-        m,tt,c,r = Lt.m,Lt.dTT,Lt.c,Lt.r; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
-        if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):  # CN, global or sub-tile
+        _,tt,c,r = Lt.m,Lt.dTT,Lt.c,Lt.r; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
+        M = sum(L.M for L in L_ if L.m > avm)  # separate avm and avcN here?
+        if gv_(M/r * ((len(N_)-1)*wL) - avcN):  # CN, global or sub-tile
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
-        if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC on base N_
+        if gv_(M/(r+1) * ((len(N_)-1)*wL) - avcC):  # global CC on base N_
             E_ = [[n for L in E.rim if L.typ==1 and L.m>avm for n in L.nt] for E in E_]  # one-hop CN
             C_ = cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
         tF= oF_[CoF.get().nF]; tF.c+=c; tF.r+=r; tF.V_+=[val_(tt)*(c/r)]  # /lev
@@ -618,15 +619,15 @@ def proj_L_(pairs, r, _j=0):
         pTT *= (dec := avmp**rdist) / W  # decayed mean
         if N.nt:  # val = contrast in der+
             ad_ = abs(pTT[1]); pTT[0] *= ad_/ (avad__[_j]+avad__[_j+1] + ad_)
-        Dec = (1-(1-dec)/-np.log(dec)) * dist * lc  # induction dec integral?
-        pM = ((pm:= val_(pTT,Nw_)) -avm) * Dec
+        Dec = (1-(1-dec)/-np.log(dec)) * dist * lc  # induction dec integral?    
+        pM = (pm:=val_(pTT,Nw_)) * Dec
         if pM / (lr+r) > avPrj:  # refine pTT:
             _tt,_w = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
             tt, w = proj_N(N,dist, dy_dx, r,N.c,_j)
             pTT = (tt*w +_tt*_w) / (_w+w)
             if N.nt:  # val = contrast in der+
                 ad_ = abs(pTT[1]); pTT[0] *= ad_/ (avad__[_j]+avad__[_j+1] + ad_)
-            pm = val_(pTT,Nw_); compV = (pm-avm) * Dec
+            pM = (pm:=val_(pTT,Nw_)) * Dec
         pL_ += [[dist, dy_dx,_N,N, lc,lr, pTT, pm, pM]]  # projection, criterion
     return pL_
 
