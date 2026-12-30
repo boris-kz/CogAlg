@@ -116,24 +116,24 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
     for dist, dy_dx, _N,N, lc,lr, pTT,pm,pM in pL_:
         if _N != N:  # CN | CC in agg+
             N_ += [_N,N]  # all linked
-            if fall or pM/ (_r+lr) > avN:  # additive comp value
+            if fall or pM > avN:  # additive comp value
                 L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
-                if pm>avm: N.rim+=[pL]; _N.rim+=[pL]  # no -pLs in B_: decay is expected
+                L_+=[pL:= CN(nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
+                N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
         if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
         for N in (N_:=list(set(N_))):
             mT___(N,_j)
             if N.rim: sum2F(N.rim, N, nF='Rt')
-        m,tt,c,r = Lt.m,Lt.dTT,Lt.c,Lt.r; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
-        if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):  # CN, global or sub-tile
+        M,tt,c,r = Lt.M,Lt.dTT,Lt.c,Lt.r; lenV = (len(N_)-1)*wL; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
+        if gv_(M * lenV - avcN):  # CN, global or sub-tile
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
-        if gv_(m * (c/(r+1)) * ((len(N_)-1)*wL) - avcC):  # global CC on base N_
+        if gv_(M * (lenV/2) - avcC):  # global CC on base N_, >lenV in CC?
             E_ = [[n for L in E.rim if L.typ==1 and L.m>avm for n in L.nt] for E in E_]  # one-hop CN
-            C_ = cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+1,_j)
+            C_ = cluster_C(root, N_, [sum2F(list(set(n_)), root,nF='C',typ=3) for n_ in E_ if n_], r+2,_j)
         tF= oF_[CoF.get().nF]; tF.c+=c; tF.r+=r; tF.V_+=[val_(tt)*(c/r)]  # /lev
         if dL_:= [l for l in L_ if l.typ==1 and -l.m>avm]:
             Dt = sum2F(dL_,root=root, nF='Dt'); Dt.r+=_r+1  # internal contrast
@@ -165,7 +165,7 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pM=0):
     if N.typ:
         if N.E_ or _N.E_:  # C scope > G scope, Cs compete for Ns in-tile, comp,clust x-tile only
             if N.E_ and _N.E_ and m > avm: add2F(_N,N, merge=1,_j=_j)
-            elif gv_(m*(c/r) * ((len(pair_:= list(product(N.E_ or [N], _N.E_ or [_N])))-1)*wL) - avX):  # fix to len - 1, ekse it's list - 1
+            elif gv_(m*(c/r) * ((len(pair_:= list(product(N.E_ or [N], _N.E_ or [_N])))-1)*wL) - avX):
                  cross_comp(L, proj_L_(pair_, r,_j=_j), r,_j=_j)
         elif gv_(m *(c/r) - avF):  # fork spec, not for Cs?
             for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
@@ -174,16 +174,16 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pM=0):
     if dF_:= [F for F in (L.Nt,L.Lt,L.Bt,L.Dt,L.Ct) if F]:  # fork-wise | trans 1st der replaces whole-N ddTT
         ddTT,C,R = sum_vt(dF_); L.r = (L.r*L.c + R*C) / (L.c+C); L.c+=C
     if full: ddTT += dTT
-    L.dTT = ddTT; L.m = val_(ddTT,Nw_); dec = avmp ** (span/avdist)
-    mdec = (1-dec)/ -np.log(dec)  # mean induction decay over span
-    L.M = L.m* (1-mdec) *span *c  # integral of additive m, eval by avm*span?
+    L.dTT = ddTT; L.m = val_(ddTT,Nw_); dec = avmp** (span/avdist)
+    mdec = (1-dec)/-np.log(dec)  # mean induction decay x span
+    L.M = L.m* (1-mdec) *span *(c/r)  # additive weighted m
     if full:
         for n,_n in (_N,N),(N,_N): n.rim += [L]
     if pM:
         pm = val_([pmT],Nw_)/dec; dm = (L.m-pm) *c  # undecay pm so ffeedback recomputes decay: avmp = PM/(PM+aDM)
         global PM, aDM, DM, Dist, LC
-        DM += dm; aDM += abs(dm); PM += pm*c; Dist += span*c; LC += c  # avdist = Dist / PM, all weighted?
-    tF=oF_[CoF.get().nF]; tF.c+=L.c; tF.r+=L.r; tF.V_+=[(L.M-pM)/r]  # V is oF gain over projection
+        DM += dm; aDM += abs(dm); PM += pm*c; Dist += span*c; LC +=c  # avdist = Dist / PM, all weighted?
+    tF=oF_[CoF.get().nF]; tF.c+=L.c; tF.r+=L.r; tF.V_+=[abs(L.M-pM)]  # correction / projection
     return L
 
 def comp_F(_F, F, nF, ir=0, rL=None, j=None):
@@ -618,15 +618,15 @@ def proj_L_(pairs, r, _j=0):
         pTT *= (dec := avmp**rdist) / W  # decayed mean
         if N.nt:  # val = contrast in der+
             ad_ = abs(pTT[1]); pTT[0] *= ad_/ (avad__[_j]+avad__[_j+1] + ad_)
-        Dec = (1-(1-dec)/-np.log(dec)) * dist * lc  # induction dec integral?
-        pM = ((pm:= val_(pTT,Nw_)) -avm) * Dec
-        if pM / (lr+r) > avPrj:  # refine pTT:
+        Dec = (1-(1-dec)/-np.log(dec)) * dist * (lc/(lr+r))  # induction Dec
+        pM = (pm:=val_(pTT,Nw_)) * Dec
+        if pM > avPrj:  # refine pTT:
             _tt,_w = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
             tt, w = proj_N(N,dist, dy_dx, r,N.c,_j)
             pTT = (tt*w +_tt*_w) / (_w+w)
             if N.nt:  # val = contrast in der+
                 ad_ = abs(pTT[1]); pTT[0] *= ad_/ (avad__[_j]+avad__[_j+1] + ad_)
-            pm = val_(pTT,Nw_); compV = (pm-avm) * Dec
+            pM = (pm:=val_(pTT,Nw_)) * Dec
         pL_ += [[dist, dy_dx,_N,N, lc,lr, pTT, pm, pM]]  # projection, criterion
     return pL_
 
@@ -757,7 +757,7 @@ def vect_edge(T, rV=1):  # T=tile, PP_ cross_comp and floodfill to init focal fr
                          np.array([dM, dL, dI, dG, dA, dL, dL / 2, 0])])
         y,x,Y,X = box; dy,dx = Y+1-y, X+1-x
         A = [np.array(A), np.sign(dTT[1] @ ttVct[1])]  # append sign
-        PP = CN(typ=0, dTT=dTT,m=m,c=c,r=1, kern=kern,yx=yx,angl=A,span=np.hypot(dy/2,dx/2))  # set root in trace_edge
+        PP = CN(typ=0, dTT=dTT/c, m=m/c,c=c,r=1, kern=kern/c,yx=yx,angl=A,span=np.hypot(dy/2,dx/2))  # set root in trace_edge
         m_, d_ = np.zeros(5), np.zeros(5); PP.B_ = B_; PP.box = box
         for B in B_: m_ += B.verT[0]; d_ += B.verT[1];
         ad_ = np.abs(d_); t_ = m_ + ad_  # ~ max comparand
