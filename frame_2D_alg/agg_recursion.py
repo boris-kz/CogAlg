@@ -137,7 +137,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
         tF= oF_[CoF.get().nF]; tF.c+=c; tF.r+=r; tF.V_+=[val_(tt)*(c/r)]  # /lev
         if dL_:= [l for l in L_ if l.typ==1 and -l.m>avm]:
             Dt = sum2F(dL_,root=root, nF='Dt'); Dt.r+=_r+1  # internal contrast
-            if gv_(-Dt.m * (Dt.c/Dt.r) * ((len(dL_)-1)*wL) - avX):  # der+
+            if gv_(-Dt.M * ((len(dL_)-1)*wL) - avX):  # der+
                 cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
         root.dTT,root.c,root.r = sum_vt([f for f in (root.Nt,root.Lt,root.Dt) if f]); root.m = val_(root.dTT,root.wTT[0])
@@ -162,12 +162,13 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pM=0):
             Ry,Rx = (rL.nt[0].yx - rL.nt[1].yx) * rL.angl[1]  # parent direction in image coords, any depth
             Ay,Ax = A; R=np.hypot(Ry,Rx); L.angl= [np.array([Ay*Rx-Ax*Ry, Ax*Rx+Ay*Ry]) /R, np.sign(ddTT[1] @ ttN[1])]  # turn from parent, own polarity
     m = val_((ddTT+dTT)/2 if full else ddTT, Nw_)
+    dec = avmp** (span/avdist); Dec = (1-(1-dec)/(-np.log(dec))) *span *(c/r)  # same as proj_L?
     if N.typ:
         if N.E_ or _N.E_:  # C scope > G scope, Cs compete for Ns in-tile, comp,clust x-tile only
             if N.E_ and _N.E_ and m > avm: add2F(_N,N, merge=1,_j=_j)
-            elif gv_(m*(c/r) * ((len(pair_:= list(product(N.E_ or [N], _N.E_ or [_N])))-1)*wL) - avX):
+            elif gv_(m * Dec * ((len(pair_:= list(product(N.E_ or [N], _N.E_ or [_N])))-1)*wL) - avX):
                  cross_comp(L, proj_L_(pair_, r,_j=_j), r,_j=_j)
-        elif gv_(m *(c/r) - avF):  # fork spec, not for Cs?
+        elif gv_(m * Dec - avF):  # fork spec, not for Cs?
             for _Ft,Ft,nF in zip((_N.Nt,_N.Lt,_N.Bt,_N.Dt,_N.Ct), (N.Nt,N.Lt,N.Bt,N.Dt,N.Ct), ('Nt','Lt','Bt','Dt','Ct')):
                 if _Ft and Ft:  # dFt -> L.Ft
                     comp_F(_Ft,Ft, nF,r,L,_j)
@@ -175,8 +176,7 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pM=0):
         ddTT,C,R = sum_vt(dF_); L.r = (L.r*L.c + R*C) / (L.c+C); L.c+=C
     if full: ddTT += dTT
     L.dTT = ddTT; L.m = val_(ddTT,Nw_); dec = avmp** (span/avdist)
-    mdec = (1-dec)/-np.log(dec)  # mean induction decay x span
-    L.M = L.m* (1-mdec) *span *(c/r)  # additive weighted m
+    L.M = L.m* Dec  # additive weighted m
     if full:
         for n,_n in (_N,N),(N,_N): n.rim += [L]
     if pM:
@@ -292,7 +292,7 @@ def sub_tile_(root, rS, _j=0):  # bin root Gs into Ly x Lx cells, cluster_N per 
     for row in cell__:
         for N_ in row:
             in_ = set(N_)
-            L_ = list({l for n in N_ for l in n.rim if l.nt[0] in in_ and l.nt[1] in in_})  # Ls inside the cell
+            L_ = list({l for n in N_ for l in n.rim+n.prim if l.nt[0] in in_ and l.nt[1] in in_})  # Ls inside the cell
             if L_:
                 m,_,c,r = sum_vt(L_,fm=1)
                 if gv_(m * (c/(r+1)) * ((len(L_)-1)*wL) - avcN):
@@ -350,6 +350,22 @@ def exemplar_(N_,_r):  # multi-layer non-maximum suppression -> sparse clusterin
 
 def cluster_N(root, _N_, _r,_c,_j):  # fill -> G: sub+ at r+1 | Ft2G, G_ is empty if no Gs formed
 
+    def comp_prim_(root,in_,g_,_j):
+        pL_ = {l for n in in_ for l in n.prim if all(e in g_ for e in l.nt)}
+        for pL in pL_:
+            _N,N = pL.nt
+            _n_ = {e for l in _N.rim for e in l.nt if e is not _N and e in in_}
+            n_ = {e for l in N.rim for e in l.nt if e is not N and e in in_}
+            oN_ = _n_ & n_  # overlapping between pL.nt's rim's other N with iN_
+            M = 0
+            for on in oN_:
+                for l in (_N.rim+N.rim):
+                    if on in l.nt:  # the overlapping n in pL.nt.rim  
+                        M += l.M
+            if M > avN:  # not sure
+                pL.L =comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j,pL.dTT[0],pL.M)
+                for n in pL.nt: n.prim.remove(pL)
+
     def top(n):  # climb to scope level, None if out of scope
         while n and n not in g_ and n.root is not root: n = n.root
         return n
@@ -361,7 +377,7 @@ def cluster_N(root, _N_, _r,_c,_j):  # fill -> G: sub+ at r+1 | Ft2G, G_ is empt
             _N = max(iM_, key=iM_.get)
             if iM_.pop(_N) <= avcN: break  # the rest is weaker
             N_ += [_N]; in_.add(_N)
-            for l in _N.rim:
+            for l in _N.rim+_N.prim:
                 for n in l.nt:
                     n = top(n)
                     if n in g_ and n not in in_: iM_[n] = iM_.get(n,0) + (l.m-avm) * l.c/(l.r+_r)
@@ -376,6 +392,7 @@ def cluster_N(root, _N_, _r,_c,_j):  # fill -> G: sub+ at r+1 | Ft2G, G_ is empt
         rdec = avmp ** (Lt.span/ Nt.span)
         m = (Nt.m*Nt.c*rdec + Lt.m*Lt.c) / c * Bt.m
         if gv_(m * (c/r) * ((len(N_)-1)*wL) - avcN):
+            comp_prim_(root,in_,g_,_j)
             G_ += [Ft2G([Nt,Lt,Bt], R_,root,ttcN,_r+1,_j)]  # sub+ eval
             g_ -= in_
     if G_:
@@ -475,6 +492,7 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1):  # 
     if nF=='Bt' and core_:  # orient ds outward
         TT[1]= (w_* [1 if L.nt[0] in core_ else -1 for L in N_]) @ [L.dTT[1] for L in N_]
     F = (CN if (geo:= hasattr(N,'yx')) else CF)(dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ); F.N_ = list(N_)
+    if nF in ('Lt','Rt','Bt','Dt'): F.M = sum(l.M for l in N_)
     if geo:  # links and higher
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
         F.box = reduce(extend_box, [n.box for n in N_ if hasattr(n,'box')], np.array([np.inf,np.inf,-np.inf,-np.inf]))
@@ -539,6 +557,7 @@ def add_H(H,h, root, fN=0):
 def F2N(F):  # convert for cross_comp
 
     Nt = Copy_(F, root=F, cls=CF,typ=3); Nt.N_=F.N_; L_=F.L_; H = F.H  # replace in cross_comp
+    if not hasattr(F,'prim'): F.prim = []
     F.__class__ = CN; F.Nt = Nt
     [setattr(F, ft, CF(root=F)) for ft in ('Lt','Bt','Dt','Ct','Xt','Rt') if not getattr(F, ft, None)]
     box = F.box if hasattr(F, 'box') else np.array([np.inf,np.inf,-np.inf,-np.inf])  # keep existing box
