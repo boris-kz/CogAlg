@@ -120,15 +120,15 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
                 L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                L_+=[pL:= CN(nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
+                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
                 N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
     if L_:
-        Lt = sum2F(L_,None if dF else root,nF='Lt')
+        Lt = sum2F(L_,None if dF else root,nF='Lt',_r=_r,_j=_j)
         if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
         for N in (N_:=list(set(N_))):
             mT___(N,_j)
             if N.rim: sum2F(N.rim, N, nF='Rt')
-        M,tt,c,r = Lt.M,Lt.dTT,Lt.c,Lt.r; lenV = (len(N_)-1)*wL; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
+        M,_,c,r = Lt.M,Lt.dTT,Lt.c,Lt.r; lenV = (len(N_)-1)*wL; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
         if gv_(M * lenV - avcN):  # CN, global or sub-tile
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
         if gv_(M * (lenV/2) - avcC):  # global CC on base N_, >lenV in CC?
@@ -146,22 +146,6 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
     return G_  # composition flag
 
-def comp_prim_(root,in_,g_,_j):  # extend xcomp, in sum2F(L_)?
-
-        pL_ = {l for n in in_ for l in n.prim if all(e in g_ for e in l.nt)}
-        for pL in pL_:
-            _N,N = pL.nt
-            _n_ = {e for l in _N.rim for e in l.nt if e is not _N and e in in_}
-            n_ = {e for l in N.rim for e in l.nt if e is not N and e in in_}
-            oN_ = _n_ & n_  # overlapping between pL.nt's rim's other N with iN_
-            M = 0
-            for on in oN_:
-                for l in (_N.rim+N.rim):
-                    if on in l.nt:  # the overlapping n in pL.nt.rim
-                        M += l.M
-            if M > avN:  # not sure
-                pL.L =comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j,pL.dTT[0],pL.M)
-                for n in pL.nt: n.prim.remove(pL)
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pM=0):  # _j: index in dH if spec
 
@@ -179,7 +163,7 @@ def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pM=0):
             Ry,Rx = (rL.nt[0].yx - rL.nt[1].yx) * rL.angl[1]  # parent direction in image coords, any depth
             Ay,Ax = A; R=np.hypot(Ry,Rx); L.angl= [np.array([Ay*Rx-Ax*Ry, Ax*Rx+Ay*Ry]) /R, np.sign(ddTT[1] @ ttN[1])]  # turn from parent, own polarity
     m = val_((ddTT+dTT)/2 if full else ddTT, Nw_)
-    Dec = (1-(1-(dec:=avmp**(span/avdist))) /(-np.log(dec))) *span *(c/r)
+    Dec = (1-(1-(dec:=avmp**(span/avdist))) /(-np.log(dec))) *span *(c/(r+1))
     if N.typ:
         if N.E_ or _N.E_:  # C scope > G scope, Cs compete for Ns in-tile, comp,clust x-tile only
             if N.E_ and _N.E_ and m > avm: add2F(_N,N, merge=1,_j=_j)
@@ -481,7 +465,23 @@ def m_func(m_, wT=wT):  # G.m / param w/o its own column
     wm_ = m_ * wT
     return (wm_.sum()-wm_) / (wT.sum()-wT)
 
-def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1):  # c|c*m -weighted sum -> CF|CL, bound to root.nF unless fuzzy C
+def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1, _r=1, _j=1):  # c|c*m -weighted sum -> CF|CL, bound to root.nF unless fuzzy C
+
+    if nF=='Lt':  # rim eval so that pLs are converted first
+        pL_ = [l for l in (L_:=N_) if l.typ==-1]
+        while pL_:
+            cL_ = []  # confirmed pLs , eval from all rim in the first step
+            for pL in pL_:
+                _rm,rm = [{_n:l.m for l in n.rim for _n in l.nt if _n is not n} for n in pL.nt]
+                if mm_:= [min(_rm[n],rm[n]) for n in _rm.keys() & rm.keys()]:  # via shared nodes
+                    Dec = pL.M / (pL.m or eps)
+                    mM = np.mean(mm_) * Dec
+                    if abs(mM-pL.M) > avN: cL_ += [pL]
+            for pL in cL_:
+                L_[L_.index(pL)] = comp_N(*pL.nt, pL.r,pL.c, A=pL.angl[0],span=pL.span,rL=root,_j=_j,pmT=pL.dTT[0],pM=pL.M)
+                for n in pL.nt: n.prim.remove(pL)   
+            if not cL_: break  # converged
+            pL_ = [l for l in pL_ if l not in cL_]  # recycle rejected
 
     N = N_[0]; c_ = np.array([n.c for n in N_], dtype=float); C = c_.sum(); fC = m_ is not None
     w_ = c_ * np.array(m_) if fC else c_.copy()
@@ -627,7 +627,7 @@ def proj_L_(pairs, r, _j=0):
         pTT,M = np.zeros((2,8)),0
         for n in (_N,N):  # bilateral projection
             for t in n.Rt,n.Bt,n.Lt:  # ext, boundary, int Ls
-                M += t.M; tt = t.tt * M  # redundant?
+                M += t.M; tt = t.dtt * M  # redundant? (Why M is weight here?)
                 if n.Bt:
                     if t is n.Bt: tt[0] *= n.Lt.dTT[0]  # Bt borrow from lm_
                     elif t is n.Lt: tt[0] *= 1-n.Bt.dTT[0]  # Lt lend to md_, incorrect
