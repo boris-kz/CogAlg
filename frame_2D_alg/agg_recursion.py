@@ -120,7 +120,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
                 L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
             elif not dF:  # += prelink
                 _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                L_+=[pL:= CN(nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
+                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
                 N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
@@ -128,7 +128,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
         for N in (N_:=list(set(N_))):
             mT___(N,_j)
             if N.rim: sum2F(N.rim, N, nF='Rt')
-        M,tt,c,r = Lt.M,Lt.dTT,Lt.c,Lt.r; lenV = (len(N_)-1)*wL; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
+        M, c,r = Lt.M,Lt.c,Lt.r; lenV = (len(N_)-1)*wL; E_ = exemplar_(N_,r+1)  # same E_ for CC and CN
         if gv_(M * lenV - avcN):  # CN, global or sub-tile
             G_ = cluster_N(root,E_,r+1,c,_j) if (rS:=root.span/Lt.span)<16 else sub_tile_(root,rS,_j=_j)
         if gv_(M * (lenV/2) - avcC):  # global CC on base N_, >lenV in CC?
@@ -141,7 +141,7 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
                 cross_comp(F2N(Dt), proj_L_(combinations(dL_,2),Dt.r,_j), Dt.r,_j=_j)
             if Dt.Lt: add2F(root.Lt if root.nF=='Dt' else root, Dt.Lt, merge=2, fH=0)  # Dt.Lt+=dLs
         root.dTT,root.c,root.r = sum_vt([f for f in (root.Nt,root.Lt,root.Dt) if f]); root.m = val_(root.dTT,root.wTT[0])
-        if G_+C_ and gv_(root.m * (root.c/root.r) * ((len(G_+C_)-1)*wL) - avX):  # root updated in CN and CC
+        if G_+C_ and gv_(root.m * (root.c/root.r) * ((len(G_+C_)-1)*wL) - avX):  # root update in CN and CC
             pair_ = [(_G,G) for _G,G in combinations(G_+C_,2) if _G not in N_ or G not in N_]  # no singles
             G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
     return G_  # composition flag
@@ -328,18 +328,18 @@ def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lis
     G.span = np.hypot(*(np.array(G.box[2:])+1-G.box[:2])) /2
     for n in N_: n.root = G; add_H(Nt.H,n.H,Nt)
     if C_:= list({C for n in N_ for C,_ in n.root_}): sum2F(C_, G, nF='Ct')  # shared
-    if Lt:
+    if Lt:  # always true?
         G.angl = Lt.angl = [A:= np.sum(A_:= [L.angl[0]*L.angl[1] for L in Lt.N_],axis=0),1]
         G.mang = Lt.mang = np.mean([comp_A(A,a)[0] for a in A_])
-    G.dTT,G.c,G.r = sum_vt([f for f in (Nt,Lt) if f])  # combined dTT? use m_func?
-    N_dec = avmp ** (Lt.span / Nt.span) if Lt else 1  # Nt decay over Lt
-    t_ = [n for n in N_ if n.root_]  # typed nodes
-    cM = sum(n.c * max(tm for _,tm in n.root_) for n in t_); cC = sum(n.c for n in t_)
-    coreM = (Nt.m*Nt.c *N_dec + Lt.m*Lt.c +cM) / (Nt.c+Lt.c+cC)  # Nt+Lt + type vals
-    G.m = coreM * (Bt.m if Bt else 1)  # core mass * relative contrast
+    G.m,G.dTT,G.c,G.r = sum_vt([Nt, Lt], fm=1)  # use m_func?
+    G.M = (Nt.M+Lt.M) * Bt.M  # stability = split resist * merge resist?
+    # Lt represents internal consistency. Its match supports projection of the core parameters.
+    # Bt represents external differentiation. Its contrast supports projection of the boundary derivatives?
+    for n in [n for n in N_ if n.root_]:  # typed nodes
+        G.M += n.c * max(m for _,m in n.root_); G.c += n.c
     nm_,lm_ = [m_func(tt[0]) for tt in (Nt.dTT,Lt.dTT)]
     bm_ = m_func(np.abs(Bt.dTT[1]) / (avad__[0]+avad__[1])) if Bt else 1  # L.dTT[1] = d+dd
-    G.mt_ = (nm_*Nt.c *N_dec + lm_*Lt.c) / (Nt.c+Lt.c) * bm_  # G.m w/o own param
+    G.mt_ = (nm_*Nt.c + lm_*Lt.c) / (Nt.c+Lt.c) * bm_  # G.m w/o own param?
     tF=oF_[CoF.get().nF]; tF.c+=G.c; tF.r+=G.r; tF.V_+=[val_(G.dTT)*(G.c/G.r)]
     if Lt and gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(Nt.N_)-1)*wL) - avcN):  # eval xcomp, agg+ first?
         cluster_N(G, exemplar_(N_,_r+1),_r+1,Lt.c,_j)  # nested sub+
@@ -624,19 +624,12 @@ def proj_L_(pairs, r, _j=0):
         if N is _N or len(_N.H)!=len(N.H) or set(N.rim) & set(_N.rim) or N in _N.E_ or _N in N.E_ or N in _N.C_ or _N in N.C_:
             continue  # same-composition and not already in counter-elements | Cs:
         dy_dx = _N.yx-N.yx; lc = min(_N.c,N.c); lr = (_N.r+N.r)/2; dist = np.hypot(*dy_dx); rdist = dist/avdist
-        pTT,M = np.zeros((2,8)),0
-        for n in (_N,N):  # bilateral projection
-            for t in n.Rt,n.Bt,n.Lt:  # ext, boundary, int Ls
-                M += t.M; tt = t.tt * M  # redundant?
-                if n.Bt:
-                    if t is n.Bt: tt[0] *= n.Lt.dTT[0]  # Bt borrow from lm_
-                    elif t is n.Lt: tt[0] *= 1-n.Bt.dTT[0]  # Lt lend to md_, incorrect
-                pTT += tt
-        pTT *= (dec := avmp**rdist) / W  # decayed mean
+        pTT = (N.dTT +_N.dTT) /2  # bilateral projection, directional for dTT[1]?
         if N.nt:  # val = contrast in der+
             ad_ = abs(pTT[1]); pTT[0] *= ad_/ (avad__[_j]+avad__[_j+1] + ad_)
-        Dec = (1-(1-dec)/-np.log(dec)) * dist * (lc/(lr+r))  # induction Dec
-        pM = (pm:=val_(pTT,Nw_)) * Dec
+        Dec = (1- (1- (dec:= avmp**rdist))/-np.log(dec)) * dist * (lc/(lr+r))  # induction Dec
+        pTT *= Dec; pm = val_(pTT, Nw_)
+        pM = (N.M +_N.M) * Dec  # shortcut?
         if pM > avPrj:  # refine pTT:
             _tt,_w = proj_N(_N,dist,-dy_dx, r,_N.c,_j)  # spec/ N
             tt, w = proj_N(N,dist, dy_dx, r,N.c,_j)

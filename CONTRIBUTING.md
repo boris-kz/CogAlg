@@ -92,6 +92,6 @@ Khanh Nguyen, team developer, $900 January-March
 
 2026:  
 
-Kok Wei Chee, team developer, $29400 January-November
+Kok Wei Chee, team developer, $31400
 
 
