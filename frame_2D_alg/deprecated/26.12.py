@@ -1342,3 +1342,32 @@ def proj_N1(N, dist, A,_r,_c, j=0):  # arg rc += N.rc+Nw, recursively specify N 
 def FV_(F, v,c,r):  # value per oF: proj/ clust, correction/ comp?
     tF = oF_[F.nF]; tF.c += c; tF.r += r; tF.V_ += [V:= v * (c/r)]
     return V
+
+def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lists -> CN: forks, vals, no sub+
+
+    G = CN(root=root, wTT=wTT); G.R_ = R_
+    if isinstance(Ft[0], list): Ft= [sum2F(F_,G,nF=nF,core_=Ft[0]) if F_ else CF(nF=nF) for F_,nF in zip(Ft, ('Nt','Lt','Bt'))]
+    for F,nF in zip(Ft, ('Nt','Lt','Bt')): F.root=G; F.wTT = G.wTT; setattr(G, nF, F)
+    Nt, Lt, Bt = Ft
+    for N in (N_:= Nt.N_):
+        if N.rim: N.Rt = sum2F(N.rim,root=N,nF='Rt')
+    G.yx, G.kern, G.box = Nt.yx,Nt.kern,Nt.box
+    G.span = np.hypot(*(np.array(G.box[2:])+1-G.box[:2])) /2
+    for n in N_: n.root = G; add_H(Nt.H,n.H,Nt)
+    if C_:= list({C for n in N_ for C,_ in n.root_}): sum2F(C_, G, nF='Ct')  # shared
+    if Lt:
+        G.angl = Lt.angl = [A:= np.sum(A_:= [L.angl[0]*L.angl[1] for L in Lt.N_],axis=0),1]
+        G.mang = Lt.mang = np.mean([comp_A(A,a)[0] for a in A_])
+    G.dTT,G.c,G.r = sum_vt([f for f in (Nt,Lt) if f])  # combined dTT? use m_func?
+    N_dec = avmp ** (Lt.span / Nt.span) if Lt else 1  # Nt decay over Lt
+    t_ = [n for n in N_ if n.root_]  # typed nodes
+    cM = sum(n.c * max(tm for _,tm in n.root_) for n in t_); cC = sum(n.c for n in t_)
+    coreM = (Nt.m*Nt.c *N_dec + Lt.m*Lt.c +cM) / (Nt.c+Lt.c+cC)  # Nt+Lt + type vals
+    G.m = coreM * (Bt.m if Bt else 1)  # core mass * relative contrast
+    nm_,lm_ = [m_func(tt[0]) for tt in (Nt.dTT,Lt.dTT)]
+    bm_ = m_func(np.abs(Bt.dTT[1]) / (avad__[0]+avad__[1])) if Bt else 1  # L.dTT[1] = d+dd
+    G.mt_ = (nm_*Nt.c *N_dec + lm_*Lt.c) / (Nt.c+Lt.c) * bm_  # G.m w/o own param
+    tF=oF_[CoF.get().nF]; tF.c+=G.c; tF.r+=G.r; tF.V_+=[val_(G.dTT)*(G.c/G.r)]
+    if Lt and gv_(Lt.m * (Lt.c/(Lt.r+_r)) * ((len(Nt.N_)-1)*wL) - avcN):  # eval xcomp, agg+ first?
+        cluster_N(G, exemplar_(N_,_r+1),_r+1,Lt.c,_j)  # nested sub+
+    return G
