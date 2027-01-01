@@ -112,16 +112,34 @@ agg+ and der+-> secondary compression?
 
 def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
-    L_,N_,G_,C_ = [],[],[],[]
-    for dist, dy_dx, _N,N, lc,lr, pTT,pm,pM in pL_:
-        if _N != N:  # CN | CC in agg+
-            N_ += [_N,N]  # all linked
-            if fall or pM > avN:  # additive comp value
-                L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
-            elif not dF:  # += prelink
-                _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
-                N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
+    def xcomp():  # comp pLs by pM, then extend by induction from shared rim nodes
+        L_,N_,pl_ = [],[],[]
+        for dist, dy_dx, _N,N, lc,lr, pTT,pm,pM in pL_:
+            if _N != N:  # CN | CC in agg+
+                N_ += [_N,N]  # all linked
+                if fall or pM > avN:  # additive comp value
+                    L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
+                elif not dF:  # += prelink
+                    _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
+                    L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]; pl_ += [pL]
+                    N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?                     
+            
+        while pl_:  # confirmed pLs , eval from all rim in the first step
+            cL_ = []  
+            for pL in pl_:
+                _rm,rm = [{_n:l.m for l in n.rim for _n in l.nt if _n is not n} for n in pL.nt]
+                if mm_:= [min(_rm[n],rm[n]) for n in _rm.keys() & rm.keys()]:  # via shared nodes
+                    Dec = pL.M / (pL.m or eps)
+                    mM = np.mean(mm_) * Dec
+                    if abs(mM-pL.M) > avN: cL_ += [pL]
+            for pL in cL_:
+                L_[L_.index(pL)] = comp_N(*pL.nt, pL.r,pL.c, A=pL.angl[0],span=pL.span,rL=root,_j=_j,pmT=pL.dTT[0],pM=pL.M)
+                for n in pL.nt: n.prim.remove(pL)   
+            if not cL_: break  # converged
+            pl_ = [l for l in pl_ if l not in cL_]  # recycle rejected
+
+    G_,C_ = [],[]
+    L_,N_ = xcomp()
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
         if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
@@ -490,7 +508,7 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1):  # 
     if nF=='Bt' and core_:  # orient ds outward
         TT[1]= (w_* [1 if L.nt[0] in core_ else -1 for L in N_]) @ [L.dTT[1] for L in N_]
     F = (CN if (geo:= hasattr(N,'yx')) else CF)(dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ); F.N_ = list(N_)
-    if nF in ('Lt','Rt','Bt','Dt'): F.M = sum(l.M for l in N_)
+    F.M = sum(n.M for n in N_)  # include Nt too
     if geo:  # links and higher
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
         F.box = reduce(extend_box, [n.box for n in N_ if hasattr(n,'box')], np.array([np.inf,np.inf,-np.inf,-np.inf]))
@@ -527,7 +545,7 @@ def add2F(F,f, merge=0, fH=1, fFt=0,_j=0):  # unpack for batching in sum2F
     else:
         setattr(F,'dTT',getattr(f,'dTT')); F.c=f.c; F.r=f.r
         if isinstance(F,CoF) and isinstance(f,CoF): F.fw=f.m
-    F.m = val_(F.dTT)
+    F.m = val_(F.dTT); F.M += f.M
     if merge <2:
         F.N_ += (f.N_ if merge else [f])
     if fC := merge==1 and (getattr(F,'E_',0) or getattr(f,'E_',0)):  # if either
@@ -568,11 +586,11 @@ def F2N(F):  # convert for cross_comp
 
 def Copy_(N, root=None, r=1, cls=None, init=0, typ=None, froot=0):
     cls = cls or type(N)
-    a = dict(dTT=N.dTT*r,m=N.m,d=N.d,c=N.c,r=N.r, root=root or N.root, nF=N.nF,wTT=copy(N.wTT),typ=N.typ if typ is None else typ,
+    a = dict(dTT=N.dTT*r,m=N.m,d=N.d,M=N.M,c=N.c,r=N.r, root=root or N.root, nF=N.nF,wTT=copy(N.wTT),typ=N.typ if typ is None else typ,
              N_=copy(N.N_), L_=copy(N.L_))
     if hasattr(N, 'w'): a['w'] = N.w
     if getattr(N,'nt',None): a['nt'] = copy(N.nt)
-    if isinstance(N, CN): a.update(M=N.M,yx=copy(N.yx), kern=copy(N.kern), span=N.span, angl=[copy(N.angl[0]), N.angl[1]] if N.angl else None)
+    if isinstance(N, CN): a.update(yx=copy(N.yx), kern=copy(N.kern), span=N.span, angl=[copy(N.angl[0]), N.angl[1]] if N.angl else None)
     if hasattr(N, 'root_'): a.update(root_=copy(N.root_))  # CC
     if isinstance(N,CoF): a.update(call_=copy(N.call_), typ_=copy(N.typ_) if hasattr(N,'typ_') else [], fw=N.fw if hasattr(N,'fw') else 0, fc=N.fc,fr=N.fr)
     C = cls(**a)
@@ -767,6 +785,7 @@ def vect_edge(T, rV=1):  # T=tile, PP_ cross_comp and floodfill to init focal fr
                          np.array([dM, dL, dI, dG, dA, dL, dL / 2, 0])])
         y,x,Y,X = box; dy,dx = Y+1-y, X+1-x
         A = [np.array(A), np.sign(dTT[1] @ ttVct[1])]  # append sign
+        # no CN.M until accumulation from L.M?
         PP = CN(typ=0, dTT=dTT/c, m=m/c,c=c,r=1, kern=kern/c,yx=yx,angl=A,span=np.hypot(dy/2,dx/2))  # set root in trace_edge
         m_, d_ = np.zeros(5), np.zeros(5); PP.B_ = B_; PP.box = box
         for B in B_: m_ += B.verT[0]; d_ += B.verT[1];
