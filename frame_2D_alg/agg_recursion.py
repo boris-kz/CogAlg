@@ -110,34 +110,37 @@ rng+ comp-> compression + novelty,
 agg+ and der+-> secondary compression?
 '''
 
-def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
+def xcomp(root, pL_, dF=None, fall=0, _j=0):  # comp pLs by pM, then extend by induction from shared rim nodes
 
-    def xcomp():  # comp pLs by pM, then extend by induction from shared rim nodes
-        L_,N_,pl_ = [],[],[]
-        for dist, dy_dx, _N,N, lc,lr, pTT,pm,pM in pL_:
-            if _N != N:  # CN | CC in agg+
-                N_ += [_N,N]  # all linked
-                if fall or pM > avN:  # additive comp value
-                    L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
-                elif not dF:  # += prelink
-                    _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                    L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]; pl_ += [pL]
-                    N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
-        while pl_:
-            cL_ = []  # confirmed pLs
-            for pL in pl_:
-                _rm,rm = [{_n:l.m for l in n.rim for _n in l.nt if _n is not n} for n in pL.nt]
-                if mm_:= [min(_rm[n],rm[n]) for n in _rm.keys() & rm.keys()]:  # via shared nodes
-                    Dec = pL.M / (pL.m or eps)
-                    mM = np.mean(mm_) * Dec
-                    if abs(mM-pL.M) > avN: cL_ += [pL]
-            for pL in cL_:
-                L_[L_.index(pL)] = comp_N(*pL.nt, pL.r,pL.c, A=pL.angl[0],span=pL.span,rL=root,_j=_j,pmT=pL.dTT[0],pM=pL.M)
-                for n in pL.nt: n.prim.remove(pL)
-            if not cL_: break  # converged
-            pl_ = [l for l in pl_ if l not in cL_]  # recycle rejected
-        return L_,N_
-    L_,N_ = xcomp(); G_,C_ = [],[]
+    L_,N_,pl_ = [],[],[]
+    for dist, dy_dx, _N,N, lc,lr, pTT,pm,pM in pL_:
+        if _N != N:  # CN | CC in agg+
+            N_ += [_N,N]  # all linked
+            if fall or pM > avN:  # additive comp value
+                L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
+            elif not dF:  # += prelink
+                _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
+                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]; pl_ += [pL]
+                N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
+    while pl_:
+        cL_ = []  # confirmed pLs
+        for pL in pl_:
+            _rm,rm = [{_n:l.m for l in n.rim for _n in l.nt if _n is not n} for n in pL.nt]
+            if mm_:= [min(_rm[n],rm[n]) for n in _rm.keys() & rm.keys()]:  # via shared nodes
+                # Why M/m? use the same "Dec = (1-(1-(dec:=avmp**(span/avdist))) /(-np.log(dec))) *span *(c/r)"?    
+                Dec = pL.M / (pL.m or eps)
+                mM = np.mean(mm_) * Dec
+                if abs(mM-pL.M) > avN: cL_ += [pL]
+        for pL in cL_:
+            L_[L_.index(pL)] = comp_N(*pL.nt, pL.r,pL.c, A=pL.angl[0],span=pL.span,rL=root,_j=_j,pmT=pL.dTT[0],pM=pL.M)
+            for n in pL.nt: n.prim.remove(pL)
+        if not cL_: break  # converged
+        pl_ = [l for l in pl_ if l not in cL_]  # recycle rejected
+    return L_,N_
+
+def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
+        
+    L_,N_ = xcomp(root, pL_, dF=dF, fall=fall, _j=_j); G_,C_ = [],[]
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
         if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
@@ -331,13 +334,20 @@ def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lis
         G.angl = Lt.angl = [A:= np.sum(A_:= [L.angl[0]*L.angl[1] for L in Lt.N_],axis=0),1]
         G.mang = Lt.mang = np.mean([comp_A(A,a)[0] for a in A_])
     G.m,G.dTT,G.c,G.r = sum_vt([Nt, Lt], fm=1)  # use m_func?
+    for F in (Lt,Bt):  # mder+| dder+ of L_ and B_ to F.H[0]
+        dL_ = []
+        if F and gv_(F.m * (F.c/(F.r+_r)) * ((len(F.N_)-1)*wL) - avX):
+            l_ = F.N_; pair_ = {p for n in {n for l in l_ for n in l.nt} for p in combinations([l for l in n.rim if l in l_],2)}
+            xcomp(F, proj_L_(pair_,F.r+_r,_j), _j=_j)
+            dL_ = list({dl for l in l_ for dl in l.rim if dl.nt[0] in l_ and dl.nt[1] in l_})  # + dLs from top, or all levels?
+        if dL_: F.H = [sum2F(dL_,nF='Lt')] + F.H  # add top der+ level
     G.M = Nt.M * (Lt.M * (Lt.H[0].M if Lt.H else 1) + Bt.M * (Bt.H[0].M if Bt.H else 1))
     # or refined, draft:
     cM = sum(n.c * max(m for _,m in n.root_) for n in N_ if n.root_)  # type vals
     M = Nt.M + Lt.M + cM  # all match found in G
-    rsplit = Lt.m * (Lt.H[0].m/avmm if Lt.H else 1)  # strength * consistency of L_, mder+
-    rmerge = Bt.m * (Bt.H[0].m/avmd if Bt.H else 1)  # strength * consistency of contrast, dder+ by unsigned d
-    G.M = M * (1 + wLt* rsplit/avL + wBt* rmerge/avB) / (1 + wLt + wBt)
+    # rsplit = Lt.m * (Lt.H[0].m/avmm if Lt.H else 1)  # strength * consistency of L_, mder+
+    # rmerge = Bt.m * (Bt.H[0].m/avmd if Bt.H else 1)  # strength * consistency of contrast, dder+ by unsigned d
+    # G.M = M * (1 + wLt* rsplit/avL + wBt* rmerge/avB) / (1 + wLt + wBt)
     for n in [n for n in N_ if n.root_]:  # typed nodes
         G.c+= n.c; G.M+= n.c * max(m for _,m in n.root_)  # not sure
     nm_,lm_ = [m_func(tt[0]) for tt in (Nt.dTT,Lt.dTT)]
