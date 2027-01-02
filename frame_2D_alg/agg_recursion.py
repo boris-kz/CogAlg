@@ -112,16 +112,32 @@ agg+ and der+-> secondary compression?
 
 def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recursion root, compare objects or types
 
-    L_,N_,G_,C_ = [],[],[],[]
-    for dist, dy_dx, _N,N, lc,lr, pTT,pm,pM in pL_:
-        if _N != N:  # CN | CC in agg+
-            N_ += [_N,N]  # all linked
-            if fall or pM > avN:  # additive comp value
-                L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
-            elif not dF:  # += prelink
-                _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
-                L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]
-                N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
+    def xcomp():  # comp pLs by pM, then extend by induction from shared rim nodes
+        L_,N_,pl_ = [],[],[]
+        for dist, dy_dx, _N,N, lc,lr, pTT,pm,pM in pL_:
+            if _N != N:  # CN | CC in agg+
+                N_ += [_N,N]  # all linked
+                if fall or pM > avN:  # additive comp value
+                    L_+= [comp_N(_N,N, lr,lc, full=not dF, A=dy_dx,span=dist,rL=root,_j=_j, pmT=pTT[0], pM=pM)]
+                elif not dF:  # += prelink
+                    _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
+                    L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]; pl_ += [pL]
+                    N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
+        while pl_:
+            cL_ = []  # confirmed pLs
+            for pL in pl_:
+                _rm,rm = [{_n:l.m for l in n.rim for _n in l.nt if _n is not n} for n in pL.nt]
+                if mm_:= [min(_rm[n],rm[n]) for n in _rm.keys() & rm.keys()]:  # via shared nodes
+                    Dec = pL.M / (pL.m or eps)
+                    mM = np.mean(mm_) * Dec
+                    if abs(mM-pL.M) > avN: cL_ += [pL]
+            for pL in cL_:
+                L_[L_.index(pL)] = comp_N(*pL.nt, pL.r,pL.c, A=pL.angl[0],span=pL.span,rL=root,_j=_j,pmT=pL.dTT[0],pM=pL.M)
+                for n in pL.nt: n.prim.remove(pL)
+            if not cL_: break  # converged
+            pl_ = [l for l in pl_ if l not in cL_]  # recycle rejected
+        return L_,N_
+    L_,N_ = xcomp(); G_,C_ = [],[]
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
         if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
@@ -145,23 +161,6 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             pair_ = [(_G,G) for _G,G in combinations(G_+C_,2) if _G not in N_ or G not in N_]  # no singles
             G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
     return G_  # composition flag
-
-def comp_prim_(root,in_,g_,_j):  # extend xcomp, in sum2F(L_)?
-
-        pL_ = {l for n in in_ for l in n.prim if all(e in g_ for e in l.nt)}
-        for pL in pL_:
-            _N,N = pL.nt
-            _n_ = {e for l in _N.rim for e in l.nt if e is not _N and e in in_}
-            n_ = {e for l in N.rim for e in l.nt if e is not N and e in in_}
-            oN_ = _n_ & n_  # overlapping between pL.nt's rim's other N with iN_
-            M = 0
-            for on in oN_:
-                for l in (_N.rim+N.rim):
-                    if on in l.nt:  # the overlapping n in pL.nt.rim
-                        M += l.M
-            if M > avN:  # not sure
-                pL.L =comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j,pL.dTT[0],pL.M)
-                for n in pL.nt: n.prim.remove(pL)
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pM=0):  # _j: index in dH if spec
 
@@ -332,11 +331,15 @@ def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lis
         G.angl = Lt.angl = [A:= np.sum(A_:= [L.angl[0]*L.angl[1] for L in Lt.N_],axis=0),1]
         G.mang = Lt.mang = np.mean([comp_A(A,a)[0] for a in A_])
     G.m,G.dTT,G.c,G.r = sum_vt([Nt, Lt], fm=1)  # use m_func?
-    G.M = (Nt.M+Lt.M) * Bt.M  # stability = split resist * merge resist?
-    # Lt represents internal consistency. Its match supports projection of the core parameters.
-    # Bt represents external differentiation. Its contrast supports projection of the boundary derivatives?
+    G.M = Nt.M * (Lt.M * (Lt.H[0].M if Lt.H else 1) + Bt.M * (Bt.H[0].M if Bt.H else 1))
+    # or refined, draft:
+    cM = sum(n.c * max(m for _,m in n.root_) for n in N_ if n.root_)  # type vals
+    M = Nt.M + Lt.M + cM  # all match found in G
+    rsplit = Lt.m * (Lt.H[0].m/avmm if Lt.H else 1)  # strength * consistency of L_, mder+
+    rmerge = Bt.m * (Bt.H[0].m/avmd if Bt.H else 1)  # strength * consistency of contrast, dder+ by unsigned d
+    G.M = M * (1 + wLt* rsplit/avL + wBt* rmerge/avB) / (1 + wLt + wBt)
     for n in [n for n in N_ if n.root_]:  # typed nodes
-        G.M += n.c * max(m for _,m in n.root_); G.c += n.c
+        G.c+= n.c; G.M+= n.c * max(m for _,m in n.root_)  # not sure
     nm_,lm_ = [m_func(tt[0]) for tt in (Nt.dTT,Lt.dTT)]
     bm_ = m_func(np.abs(Bt.dTT[1]) / (avad__[0]+avad__[1])) if Bt else 1  # L.dTT[1] = d+dd
     G.mt_ = (nm_*Nt.c + lm_*Lt.c) / (Nt.c+Lt.c) * bm_  # G.m w/o own param?
@@ -489,19 +492,19 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1):  # 
     TT = np.tensordot(w_, [n.dTT for n in N_], 1); R = w_ @ [n.r for n in N_]
     if nF=='Bt' and core_:  # orient ds outward
         TT[1]= (w_* [1 if L.nt[0] in core_ else -1 for L in N_]) @ [L.dTT[1] for L in N_]
-    F = (CN if (geo:= hasattr(N,'yx')) else CF)(dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ); F.N_ = list(N_)
-    if nF in ('Lt','Rt','Bt','Dt'): F.M = sum(l.M for l in N_)
+    F = (CN if (geo:=hasattr(N,'yx')) else CF)(N_=N_,M=sum(n.M for n in N_),dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ)
     if geo:  # links and higher
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
         F.box = reduce(extend_box, [n.box for n in N_ if hasattr(n,'box')], np.array([np.inf,np.inf,-np.inf,-np.inf]))
     if fC:  # centroid
         F.E_ = list(N_); F.m = F.w = c_@m_ /C; F.m_ = m_; F.c_ = c_  # m: c-weighted mean membership
         for n,m in zip(N_,m_): n.root_ += [[F,m]]
-    elif nF in ('Bt','Dt'):
-        F.m = val_([np.abs(TT[1]) / (avad__[0]+avad__[1])])  # contrast, L.dTT[1]=d+dd
+    elif nF in ('Lt','Bt','Dt'):
+        [add_H(F.H, n.H, F) for n in N_ if n.H]
+        F.m = val_([np.abs(TT[1]) / (avad__[0]+avad__[1])])  # contrast or match for Lt, L.dTT[1]=d+dd
+        # add mder+| dder+ here?
     else:
         F.m = val_(TT) if m is None else m
-    if nF=='Lt': [add_H(F.H, n.H, F) for n in N_ if n.H]
     if root is None: return F
     F.wTT = root.wTT
     if nF in ('Nt','Lt'): root.dTT = (root.dTT*root.c + TT*C) / (root.c+C); root.c+=C  # root r is not affected?
@@ -527,7 +530,7 @@ def add2F(F,f, merge=0, fH=1, fFt=0,_j=0):  # unpack for batching in sum2F
     else:
         setattr(F,'dTT',getattr(f,'dTT')); F.c=f.c; F.r=f.r
         if isinstance(F,CoF) and isinstance(f,CoF): F.fw=f.m
-    F.m = val_(F.dTT)
+    F.m = val_(F.dTT); F.M += f.M
     if merge <2:
         F.N_ += (f.N_ if merge else [f])
     if fC := merge==1 and (getattr(F,'E_',0) or getattr(f,'E_',0)):  # if either
@@ -568,11 +571,11 @@ def F2N(F):  # convert for cross_comp
 
 def Copy_(N, root=None, r=1, cls=None, init=0, typ=None, froot=0):
     cls = cls or type(N)
-    a = dict(dTT=N.dTT*r,m=N.m,d=N.d,c=N.c,r=N.r, root=root or N.root, nF=N.nF,wTT=copy(N.wTT),typ=N.typ if typ is None else typ,
+    a = dict(dTT=N.dTT*r,m=N.m,d=N.d,M=N.M,c=N.c,r=N.r, root=root or N.root, nF=N.nF,wTT=copy(N.wTT),typ=N.typ if typ is None else typ,
              N_=copy(N.N_), L_=copy(N.L_))
     if hasattr(N, 'w'): a['w'] = N.w
     if getattr(N,'nt',None): a['nt'] = copy(N.nt)
-    if isinstance(N, CN): a.update(M=N.M,yx=copy(N.yx), kern=copy(N.kern), span=N.span, angl=[copy(N.angl[0]), N.angl[1]] if N.angl else None)
+    if isinstance(N, CN): a.update(yx=copy(N.yx), kern=copy(N.kern), span=N.span, angl=[copy(N.angl[0]), N.angl[1]] if N.angl else None)
     if hasattr(N, 'root_'): a.update(root_=copy(N.root_))  # CC
     if isinstance(N,CoF): a.update(call_=copy(N.call_), typ_=copy(N.typ_) if hasattr(N,'typ_') else [], fw=N.fw if hasattr(N,'fw') else 0, fc=N.fc,fr=N.fr)
     C = cls(**a)
@@ -767,6 +770,7 @@ def vect_edge(T, rV=1):  # T=tile, PP_ cross_comp and floodfill to init focal fr
                          np.array([dM, dL, dI, dG, dA, dL, dL / 2, 0])])
         y,x,Y,X = box; dy,dx = Y+1-y, X+1-x
         A = [np.array(A), np.sign(dTT[1] @ ttVct[1])]  # append sign
+        # no CN.M until accumulation from L.M?
         PP = CN(typ=0, dTT=dTT/c, m=m/c,c=c,r=1, kern=kern/c,yx=yx,angl=A,span=np.hypot(dy/2,dx/2))  # set root in trace_edge
         m_, d_ = np.zeros(5), np.zeros(5); PP.B_ = B_; PP.box = box
         for B in B_: m_ += B.verT[0]; d_ += B.verT[1];
@@ -903,6 +907,15 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
                 acovI_ = np.abs(covI__).sum(0)  # epoch evidence
                 mass_[:] = (mass_*acov_ + covI__.sum(0)) / eps_(acov_+acovI_)  # -1:1: prior * past evidence + epoch share * epoch evidence
                 acov_ += acovI_
+    '''
+    val/G: rsplit_, rmerge_, 
+    whole_: c of the largest sub-G after sub+ / G.c
+    split_: G.c / c of the G it's in after comb_G_
+    avL,avB, whole, apart = [np.average(v_, weights=M_) for v_ in (split_, merge_, whole_, apart_)]
+    covL_ = (rsplit_-avL) * (whole_-whole) * M_  # co-deviation of resistance and outcome, like covI__
+    covB_ = (rmerge_-avB) * (apart_-apart) * M_
+    wLt = covL_.sum() / (np.abs(covL_).sum() or eps)  # 0 if the outcome is the same for all Gs
+    wBt = covB_.sum() / (np.abs(covB_).sum() or eps) '''
     for oF in oF_:
         if oF.V_: oF.w += sum(oF.V_) + sum(oF.gV_); oF.V_ = []  # all extensive
     dTT = dc = dr = 0
