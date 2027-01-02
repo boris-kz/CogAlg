@@ -122,10 +122,9 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
                 elif not dF:  # += prelink
                     _y,_x = _N.yx; y,x = N.yx; box = np.array([min(_y,y),min(_x,x),max(_y,y),max(_x,x)])
                     L_+=[pL:= CN(typ=-1,nt=[_N,N],dTT=pTT,m=pm,M=pM,c=lc,r=lr, span=dist,box=box,angl=[dy_dx,1],yx=np.add(_N.yx,N.yx)/2)]; pl_ += [pL]
-                    N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?                     
-            
-        while pl_:  # confirmed pLs , eval from all rim in the first step
-            cL_ = []  
+                    N.prim+=[pL]; _N.prim+=[pL]  # comp in >ave clusters?
+        while pl_:
+            cL_ = []  # confirmed pLs
             for pL in pl_:
                 _rm,rm = [{_n:l.m for l in n.rim for _n in l.nt if _n is not n} for n in pL.nt]
                 if mm_:= [min(_rm[n],rm[n]) for n in _rm.keys() & rm.keys()]:  # via shared nodes
@@ -134,12 +133,11 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
                     if abs(mM-pL.M) > avN: cL_ += [pL]
             for pL in cL_:
                 L_[L_.index(pL)] = comp_N(*pL.nt, pL.r,pL.c, A=pL.angl[0],span=pL.span,rL=root,_j=_j,pmT=pL.dTT[0],pM=pL.M)
-                for n in pL.nt: n.prim.remove(pL)   
+                for n in pL.nt: n.prim.remove(pL)
             if not cL_: break  # converged
             pl_ = [l for l in pl_ if l not in cL_]  # recycle rejected
-
-    G_,C_ = [],[]
-    L_,N_ = xcomp()
+        return L_,N_
+    L_,N_ = xcomp(); G_,C_ = [],[]
     if L_:
         Lt = sum2F(L_,None if dF else root,nF='Lt')
         if dF: add2F(dF,Lt, merge=1); return  # comp_F: adds to dF vals, no pLs, no agg+
@@ -163,23 +161,6 @@ def cross_comp(root, pL_, _r, dF=None, fall=0, _j=0):  # always per tile: recurs
             pair_ = [(_G,G) for _G,G in combinations(G_+C_,2) if _G not in N_ or G not in N_]  # no singles
             G_ = cross_comp(root, proj_L_(pair_,_r,_j=_j), _r,_j=_j) or G_  # replace root.Lt
     return G_  # composition flag
-
-def comp_prim_(root,in_,g_,_j):  # extend xcomp, in sum2F(L_)?
-
-        pL_ = {l for n in in_ for l in n.prim if all(e in g_ for e in l.nt)}
-        for pL in pL_:
-            _N,N = pL.nt
-            _n_ = {e for l in _N.rim for e in l.nt if e is not _N and e in in_}
-            n_ = {e for l in N.rim for e in l.nt if e is not N and e in in_}
-            oN_ = _n_ & n_  # overlapping between pL.nt's rim's other N with iN_
-            M = 0
-            for on in oN_:
-                for l in (_N.rim+N.rim):
-                    if on in l.nt:  # the overlapping n in pL.nt.rim
-                        M += l.M
-            if M > avN:  # not sure
-                pL.L =comp_N(*pL.nt,pL.r,pL.c,1,pL.angl[0],pL.span,root,_j,pL.dTT[0],pL.M)
-                for n in pL.nt: n.prim.remove(pL)
 
 def comp_N(_N,N, r,c, full=1, A=None,span=None, rL=None, _j=0,  pmT=None, pM=0):  # _j: index in dH if spec
 
@@ -350,11 +331,15 @@ def Ft2G(Ft, R_=[], root=None, wTT=wTT, _r=0, _j=0):  # Ft: Nt,Lt,Bt forks | lis
         G.angl = Lt.angl = [A:= np.sum(A_:= [L.angl[0]*L.angl[1] for L in Lt.N_],axis=0),1]
         G.mang = Lt.mang = np.mean([comp_A(A,a)[0] for a in A_])
     G.m,G.dTT,G.c,G.r = sum_vt([Nt, Lt], fm=1)  # use m_func?
-    G.M = (Nt.M+Lt.M) * Bt.M  # stability = split resist * merge resist?
-    # Lt represents internal consistency. Its match supports projection of the core parameters.
-    # Bt represents external differentiation. Its contrast supports projection of the boundary derivatives?
+    G.M = Nt.M * (Lt.M * (Lt.H[0].M if Lt.H else 1) + Bt.M * (Bt.H[0].M if Bt.H else 1))
+    # or refined, draft:
+    cM = sum(n.c * max(m for _,m in n.root_) for n in N_ if n.root_)  # type vals
+    M = Nt.M + Lt.M + cM  # all match found in G
+    rsplit = Lt.m * (Lt.H[0].m/avmm if Lt.H else 1)  # strength * consistency of L_, mder+
+    rmerge = Bt.m * (Bt.H[0].m/avmd if Bt.H else 1)  # strength * consistency of contrast, dder+ by unsigned d
+    G.M = M * (1 + wLt* rsplit/avL + wBt* rmerge/avB) / (1 + wLt + wBt)
     for n in [n for n in N_ if n.root_]:  # typed nodes
-        G.M += n.c * max(m for _,m in n.root_); G.c += n.c
+        G.c+= n.c; G.M+= n.c * max(m for _,m in n.root_)  # not sure
     nm_,lm_ = [m_func(tt[0]) for tt in (Nt.dTT,Lt.dTT)]
     bm_ = m_func(np.abs(Bt.dTT[1]) / (avad__[0]+avad__[1])) if Bt else 1  # L.dTT[1] = d+dd
     G.mt_ = (nm_*Nt.c + lm_*Lt.c) / (Nt.c+Lt.c) * bm_  # G.m w/o own param?
@@ -507,19 +492,19 @@ def sum2F(N_, root=None, m_=None, nF=None, core_=[], typ=3, m=None, nest=1):  # 
     TT = np.tensordot(w_, [n.dTT for n in N_], 1); R = w_ @ [n.r for n in N_]
     if nF=='Bt' and core_:  # orient ds outward
         TT[1]= (w_* [1 if L.nt[0] in core_ else -1 for L in N_]) @ [L.dTT[1] for L in N_]
-    F = (CN if (geo:= hasattr(N,'yx')) else CF)(dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ); F.N_ = list(N_)
-    F.M = sum(n.M for n in N_)  # include Nt too
+    F = (CN if (geo:=hasattr(N,'yx')) else CF)(N_=N_,M=sum(n.M for n in N_),dTT=TT,c=C,r=R, nF=nF, root=root,typ=typ)
     if geo:  # links and higher
         F.yx,F.kern = [w_ @ np.array([getattr(n,a) for n in N_]) for a in ('yx','kern')]; F.span = w_ @ [n.span for n in N_]
         F.box = reduce(extend_box, [n.box for n in N_ if hasattr(n,'box')], np.array([np.inf,np.inf,-np.inf,-np.inf]))
     if fC:  # centroid
         F.E_ = list(N_); F.m = F.w = c_@m_ /C; F.m_ = m_; F.c_ = c_  # m: c-weighted mean membership
         for n,m in zip(N_,m_): n.root_ += [[F,m]]
-    elif nF in ('Bt','Dt'):
-        F.m = val_([np.abs(TT[1]) / (avad__[0]+avad__[1])])  # contrast, L.dTT[1]=d+dd
+    elif nF in ('Lt','Bt','Dt'):
+        [add_H(F.H, n.H, F) for n in N_ if n.H]
+        F.m = val_([np.abs(TT[1]) / (avad__[0]+avad__[1])])  # contrast or match for Lt, L.dTT[1]=d+dd
+        # add mder+| dder+ here?
     else:
         F.m = val_(TT) if m is None else m
-    if nF=='Lt': [add_H(F.H, n.H, F) for n in N_ if n.H]
     if root is None: return F
     F.wTT = root.wTT
     if nF in ('Nt','Lt'): root.dTT = (root.dTT*root.c + TT*C) / (root.c+C); root.c+=C  # root r is not affected?
@@ -922,6 +907,15 @@ def ffeedback(frame, _TT,oTT, aL,oL):  # recompute filters from regime drift; fo
                 acovI_ = np.abs(covI__).sum(0)  # epoch evidence
                 mass_[:] = (mass_*acov_ + covI__.sum(0)) / eps_(acov_+acovI_)  # -1:1: prior * past evidence + epoch share * epoch evidence
                 acov_ += acovI_
+    '''
+    val/G: rsplit_, rmerge_, 
+    whole_: c of the largest sub-G after sub+ / G.c
+    split_: G.c / c of the G it's in after comb_G_
+    avL,avB, whole, apart = [np.average(v_, weights=M_) for v_ in (split_, merge_, whole_, apart_)]
+    covL_ = (rsplit_-avL) * (whole_-whole) * M_  # co-deviation of resistance and outcome, like covI__
+    covB_ = (rmerge_-avB) * (apart_-apart) * M_
+    wLt = covL_.sum() / (np.abs(covL_).sum() or eps)  # 0 if the outcome is the same for all Gs
+    wBt = covB_.sum() / (np.abs(covB_).sum() or eps) '''
     for oF in oF_:
         if oF.V_: oF.w += sum(oF.V_) + sum(oF.gV_); oF.V_ = []  # all extensive
     dTT = dc = dr = 0
